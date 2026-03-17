@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
+    <!-- Action: Danh mục Nhà cung cấp -->
+    <record id="res_partner_vendor_action" model="ir.actions.act_window">
+        <field name="name">Danh mục Nhà cung cấp</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="context">{'search_default_is_vendor': 1, 'default_is_vendor': True, 'default_is_company': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Tạo Nhà cung cấp mới
+            </p>
+        </field>
+    </record>
+
     <menuitem id="purchase.menu_purchase_root">
         <menuitem
                 name="Yêu cầu mua hàng"
@@ -107,6 +120,12 @@
                     sequence="2"
             />
         </menuitem>
+        <menuitem
+            name="Danh mục Nhà cung cấp"
+            id="menu_master_data_vendor"
+            action="res_partner_vendor_action"
+            sequence="7"
+        />
     </menuitem>
 
     <record id="purchase.menu_procurement_management_supplier_name" model="ir.ui.menu">

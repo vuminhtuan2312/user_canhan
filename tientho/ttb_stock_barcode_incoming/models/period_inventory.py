@@ -3,6 +3,8 @@ import logging
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 from datetime import datetime, time
+import csv
+import tempfile
 
 _logger = logging.getLogger(__name__)
 
@@ -107,9 +109,6 @@ class PeriodInventory(models.Model):
         # Chỉ chạy vào Thứ 2
         if now.weekday() != 0:
             return
-        # Chỉ chạy sau 07:00
-        if now.time() < time(7, 0, 0):
-            return
         records = self.search([('state', '=', 'draft')])
         for rec in records:
             # Chuyển start_date về date và so sánh
@@ -125,7 +124,7 @@ class PeriodInventory(models.Model):
         if now.weekday() != 0:
             return
 
-        today_str = now.strftime('%Y%m%d')
+        today_str = now.strftime('%d%m%Y')
         code = f"{today_str}"
         if self.search_count([('code', '=', code)]):
             return
@@ -358,25 +357,61 @@ class PeriodInventory(models.Model):
         """
 
         cursor.execute(query)
+        tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix=".csv", mode="w", newline="", encoding="utf-8")
+        writer = csv.writer(tmp_file)
+
+        writer.writerow([
+            "inventory_id",
+            "product_aug_id",
+            "kho_id",
+            "qty",
+            "mch2",
+        ])
         columns = [col[0] for col in cursor.description]
         results = cursor.fetchall()
-        data = [dict(zip(columns, row)) for row in results]
-        for line in data:
-            warehouse = self.env['stock.warehouse'].search([('id_augges', '=', line['ID_Kho'])], limit=1)
-            mch2 = self.env['product.template'].search([('augges_id', '=', line['ID_Hang'])], limit=1).categ_id_level_2.name
-            try:
-                if warehouse and mch2:
-                    if self.env['inventory.augges.stock.sync'].search_count([
-                        ('inventory_id', '=', self.id),
-                        ('product_aug_id', '=', line['ID_Hang']),
-                        ('kho_id', '=', self.env['stock.picking.type'].search([('warehouse_id', '=', warehouse.id), ('code', '=', 'inventory_counting')], limit=1).id),
-                    ]) == 0:
-                        self.env['inventory.augges.stock.sync'].create({
-                            'inventory_id': self.id,
-                            'product_aug_id': line['ID_Hang'],
-                            'kho_id': self.env['stock.picking.type'].search([('warehouse_id', '=', warehouse.id), ('code', '=', 'inventory_counting')], limit=1).id,
-                            'qty': line['SL_Ton'],
-                            'mch2': mch2 if mch2 else '',
-                        })
-            except Exception:
-                _logger.exception('Failed to create inventory.augges.stock.sync for line: %s', line)
+
+        sync_order = 1
+
+        for row in results:
+            line = dict(zip(columns, row))
+
+            self.env.cr.execute("""
+                SELECT spt.id
+                FROM stock_picking_type spt
+                LEFT JOIN stock_warehouse sw ON sw.id = spt.warehouse_id
+                WHERE spt.code = 'inventory_counting'
+                  AND sw.id_augges = %s
+                LIMIT 1
+            """, (line['ID_Kho'],))
+            picking_type_id = self.env.cr.fetchone()
+            picking_type_id = picking_type_id[0] if picking_type_id else None
+
+            self.env.cr.execute("""
+                SELECT pc.name
+                FROM product_template pt
+                LEFT JOIN product_category pc ON pc.id = pt.categ_id
+                WHERE pt.augges_id = %s
+                LIMIT 1
+            """, (line['ID_Hang'],))
+            mch2 = self.env.cr.fetchone()
+            mch2 = mch2[0] if mch2 else None
+
+            writer.writerow([
+                self.id,
+                line['ID_Hang'],
+                picking_type_id,
+                line['SL_Ton'],
+                mch2,
+                sync_order  # cột STT
+            ])
+
+            sync_order += 1
+        tmp_file.close()
+
+        with open(tmp_file.name, 'r', encoding='utf-8') as f:
+            self.env.cr.copy_expert("""
+                COPY inventory_augges_stock_sync
+                (inventory_id, product_aug_id, kho_id, qty, mch2, augges_sync_order)
+                FROM STDIN WITH CSV HEADER
+            """, f)
+        

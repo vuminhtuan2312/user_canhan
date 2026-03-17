@@ -11,6 +11,7 @@ class TtbPostAudit(models.Model):
 
     assignment_id = fields.Many2one('ttb.shift.assignment', string='Phiếu phân công')
     shift_id = fields.Many2one('resource.calendar', string='Ca làm việc', related='assignment_id.shift_id')
+    area_type = fields.Selection(related='assignment_id.area_type', string='Loại khu vực', readonly=True)
     area_id = fields.Many2one('ttb.area', string='Khu vực')
     branch_id = fields.Many2one('ttb.branch', string='Cơ sở', related='assignment_id.branch_id')
 
@@ -118,10 +119,13 @@ class TtbPostAudit(models.Model):
         if not assigned_employees:
             return
         Template = self.env['ttb.work.template']
-        templates = Template.search([
+        template_domain = [
             ('area_ids', 'in', self.area_id.id),
             ('is_active', '=', True),
-        ])
+        ]
+        if self.assignment_id and self.assignment_id.area_type:
+            template_domain.append(('area_type', '=', self.assignment_id.area_type))
+        templates = Template.search(template_domain)
         if not templates:
             return
         Line = self.env['ttb.post.audit.line']

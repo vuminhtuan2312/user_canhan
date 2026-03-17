@@ -15,8 +15,7 @@ class TaskReportMismatchLine(models.Model):
     pair_key = fields.Char(string='Pair Key', help="Dùng để xác định cặp lệch")
     x_pass = fields.Boolean(string='Đạt', default=False)
     fail = fields.Boolean(string='Không đạt', default=False)
-    state = fields.Selection(string='Trạng thái', related='report_id.state', store=True)
-
+    reason_selection = fields.Text(string='Lý do lựa chọn')
     @api.model
     def write(self,vals):
         res = super().write(vals)

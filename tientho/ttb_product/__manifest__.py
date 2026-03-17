@@ -10,6 +10,7 @@
         'security/ir_rule.xml',
 
         'views/product_category_views.xml',
+        'views/res_partner_views.xml',
         'views/product_template_views.xml',
         'views/product_product.xml',
         'views/substitute_product_views.xml',

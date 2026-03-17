@@ -39,6 +39,7 @@
                         <group string="Thông tin phiếu phân công">
                             <field name="assignment_id" readonly="1"/>
                             <field name="shift_id" readonly="1"/>
+                            <field name="area_type" readonly="1"/>
                             <field name="branch_id"/>
                             <field name="area_id" readonly="1"/>
                         </group>

@@ -62,4 +62,15 @@
         </field>
     </record>
 
+    <record id="view_pos_pos_form_inherit_buyer_name" model="ir.ui.view">
+        <field name="name">pos.order.form.inherit.buyer.name</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="ttb_sync_sale_augges.view_pos_pos_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_name']" position="before">
+                <field name="buyer_name" readonly="state in ('invoiced', 'done')"/>
+            </xpath>
+        </field>
+    </record>
+
 </odoo>

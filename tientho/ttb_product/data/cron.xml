@@ -29,5 +29,16 @@
         <field name="interval_number">1</field>
         <field name="interval_type">days</field>
         <field name="active">False</field>
+
+    </record>
+    <record id="cron_update_product_statistics" model="ir.cron">
+        <field name="name">Update Product Statistics</field>
+        <field name="model_id" ref="product.model_product_template"/>
+        <field name="state">code</field>
+        <field name="code">model.action_update_product_statistics()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+        <field name="nextcall" eval="(DateTime.now().replace(hour=0, minute=0, second=0)).strftime('%Y-%m-%d %H:%M:%S')" />
     </record>
 </odoo>

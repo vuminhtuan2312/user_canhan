@@ -19,24 +19,8 @@ class StockPicking(models.Model):
     barcode_request_id = fields.Many2one('barcode.change.request', string='Phiếu đề nghị chuyển mã')
 
     priority_level = fields.Integer(string='Mức độ ưu tiên', compute='_compute_priority_level',  store=True)
+    total_ticket = fields.Integer(string="Số lượng vé bán ra")
 
-    @api.onchange('career_inventory')
-    def _onchange_career_inventory(self):
-        if self.career_inventory:
-            products = self.env['product.product'].search([
-                ('inventory_career', '=', True)
-            ])
-            lines = []
-            for product in products:
-                lines.append((0,0, {
-                    'name': product.display_name,
-                    'product_id': product.id,
-                    'product_uom_qty': product.default_stock_qty,
-                    'product_uom': product.uom_id.id,
-                    'location_id': self.location_id.id,
-                    'location_dest_id': self.location_dest_id.id,
-                }))
-            self.move_ids_without_package = lines
     @api.depends('state')
     def _compute_priority_level(self):
         for rec in self:
@@ -124,7 +108,10 @@ class StockPicking(models.Model):
             worksheet.write(6, 2, f'{", ".join(partner_addr) if partner_addr else ""}', workbook.add_format({"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
             worksheet.write(6, 7, 'Ngày in phiếu', workbook.add_format({"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
             worksheet.write(6, 8, fields.Datetime.now().astimezone(pytz.timezone(self.env.user.tz)).strftime('%d/%m/%Y %H:%M:%S'), workbook.add_format({"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
-
+            worksheet.write(7, 7, 'Số PO', workbook.add_format(
+                {"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
+            worksheet.write(7, 8, rec.origin or '', workbook.add_format(
+                {"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
             worksheet.write(7, 0, 'Điện thoại:', workbook.add_format({"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
             worksheet.write(7, 2, rec.partner_id.phone or '', workbook.add_format({"font_name": "Times New Roman", "align": "left", "valign": "vcenter", }))
 
@@ -605,11 +592,20 @@ class StockPicking(models.Model):
                        'Vé tháng'
                    ])
                ])
-               pos_lines = self.env['pos.order.line'].search([
-                   ('product_id', 'in', products_ticket.ids),
-                   ('order_id.state', 'in', ['paid', 'done', 'invoiced'])
-               ])
-               total_ticket = sum(pos_lines.mapped('qty'))
+               data = self.env['pos.order.line'].read_group(
+                   [
+                       ('product_id', 'in', products_ticket.ids),
+                       ('order_id.state', 'in', ['paid', 'done', 'invoiced']),
+                       ('order_id.ttb_branch_id', '=', picking.picking_type_id.warehouse_id.ttb_branch_id.id),
+                       ('product_id.active', '=', True),
+                       ('product_id.categ_id.category_level', '=', 2)
+                   ],
+                   ['qty:sum'],
+                   []
+               )
+               total_ticket = data[0]['qty'] if data else 0
+               picking.total_ticket = total_ticket
+
                expected_loss = (total_ticket / 8000) * 50
                for move in picking.move_ids_without_package:
                    product = move.product_id
@@ -744,6 +740,41 @@ class StockPicking(models.Model):
                     'state': 'done'
                 })
 
+    def _generate_inventory_lines(self):
+
+        products = self.env['product.product'].search([
+            ('inventory_career', '=', True)
+        ])
+
+        for product in products:
+            move = self.env['stock.move'].create({
+                'name': product.display_name,
+                'product_id': product.id,
+                'product_uom_qty': 0,
+                'product_uom': product.uom_id.id,
+                'picking_id': self.id,
+                'location_id': self.location_id.id,
+                'location_dest_id': self.location_dest_id.id,
+            })
+
+            self.env['stock.move.line'].create({
+                'move_id': move.id,
+                'picking_id': self.id,
+                'product_id': product.id,
+                'qty_done': 0,
+                'location_id': self.location_id.id,
+                'location_dest_id': self.location_dest_id.id,
+            })
+
+    def write(self, vals):
+
+        res = super().write(vals)
+
+        if 'career_inventory' in vals and vals['career_inventory']:
+            for picking in self:
+                picking._generate_inventory_lines()
+
+        return res
     def create(self, vals_list):
         # If caller requested to avoid assigning a responsible user on create,
         # remove user_id from the vals so no user is set by defaults/automation.
@@ -761,4 +792,9 @@ class StockPicking(models.Model):
         # 3. Gọi super().create với danh sách (multi-create)
         # Lưu ý: Kết quả trả về của super().create trong Odoo 18 là một Recordset
         pickings = super().create(vals_list)
+        for picking in pickings:
+            if picking.picking_type_code == 'incoming' and picking.transfer_request_id:
+                picking.location_id = picking.transfer_request_id.warehouse_export_id.lot_stock_id
+            if picking.career_inventory:
+                picking._generate_inventory_lines()
         return pickings

@@ -25,6 +25,7 @@ class PeriodCampaign(models.Model):
             ('approved', 'Đã duyệt'),
             ('running', 'Đang chạy'),
             ('pause', 'Tạm dừng'),
+            ('waiting_pause_approve', 'Chờ duyệt tạm dừng'),
             ('completed', 'Kết thúc'),
             ('cancelled', 'Đã hủy'),
 
@@ -48,7 +49,20 @@ class PeriodCampaign(models.Model):
     model = fields.Char(string='Model', related='model_id.model')
     domain = fields.Char(string='Điều kiện', default='[]')
     reason = fields.Text(string="Lý do từ chối", readonly=True, tracking=True)
+    can_edit_running = fields.Boolean(
+        compute='_compute_can_edit_running',
+        string='có thể chỉnh sửa khi đang chạy',
+    )
 
+    @api.depends('state', 'manager_campaign')
+    def _compute_can_edit_running(self):
+        for record in self:
+            user = self.env.user
+            if user.has_group('ttb_kpi.group_ttb_kpi_tnkh_manager') or user.has_group(
+                    'ttb_kpi.group_ttb_kpi_tn_cskh') or user.has_group('base.group_system') or user in record.manager_campaign:
+                record.can_edit_running = True
+            else:
+                record.can_edit_running = False
     @api.model_create_multi
     def create(self, vals):
         record = super().create(vals)
@@ -150,6 +164,10 @@ class PeriodCampaign(models.Model):
             raise ValidationError(_("Chỉ có thể tạm dừng ở trạng thái khác Nháp và Hủy."))
 
         self.state = 'draft'
+    def action_waiting_pause_approve(self):
+        """Hành động đề nghị duyệt tạm dừng"""
+        self.ensure_one()
+        self.state = 'waiting_pause_approve'
 
     def action_approve_campaign(self):
         """Hành động duyệt chiến dịch"""

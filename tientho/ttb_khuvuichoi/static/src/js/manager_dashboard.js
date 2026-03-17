@@ -593,7 +593,7 @@ export class ManagerDashboard extends Component {
                 break;
             case "not_done":
                 extraDomain = [
-                    ["state", "in", ["waiting", "ready", "suspended", "delayed"]],
+                    ["state", "in", ["waiting", "ready", "suspended", "temp_cancel", "delayed"]],
                     ["state", "!=", "cancel"],
                 ];
                 break;

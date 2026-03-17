@@ -16,6 +16,8 @@ class PurchaseRequestLine(models.Model):
     price_cn = fields.Float('Đơn giá(tệ)')
     separate_prd = fields.Boolean('Sản phẩm tách riêng', default=False)
     price_total_line = fields.Float('Thành tiền(tệ)', compute='_compute_price_total')
+    stock_augges = fields.Float(string='Tồn kho augges')
+    state = fields.Selection(string='Trạng thái', related='request_id.state', store=True)
 
     @api.depends('price_cn', 'demand_qty')
     def _compute_price_total(self):

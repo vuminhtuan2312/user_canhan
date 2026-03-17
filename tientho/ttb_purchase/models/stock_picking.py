@@ -399,6 +399,32 @@ class StockPicking(models.Model):
                     raise UserError('Không tìm thấy phiếu chia hàng cơ sở đã được xác nhận. Vui lòng kiểm tra lại!!!')
         return res
 
+    def _create_backorder(self):
+        backorders = super(StockPicking, self)._create_backorder()
+        
+        # Duyệt qua các phiếu backorder vừa được sinh ra để bổ sung thông tin
+        for backorder in backorders:
+            # Kiểm tra: nếu phiếu gốc là phiếu nhập kho DC
+            if backorder.backorder_id and backorder.backorder_id.ttb_stage == '4':
+                # Cập nhật lại các trường đặc trưng cho phiếu backorder
+                vals_to_update = {
+                    'ttb_stage': '4',
+                    'origin': backorder.origin,
+                    'ttb_type': backorder.ttb_type,
+                    'purchase_id': backorder.purchase_id.id,
+                    'scheduled_date': fields.Datetime.now(),
+                    'goods_distribution_ticket_id': False,
+                    'has_ticket': False,
+                    'check_goods_ticket': False,
+                    'imported_ticket': False,
+                    'import_photos_dc': False,
+
+                }
+                backorder.write(vals_to_update)
+                backorder._compute_scheduled_date()
+                
+        return backorders
+
     ttb_amount_total = fields.Float(string='Tổng tiền (ttb)', store=False, readonly=True, compute='_compute_ttb_amount_total')
     ttb_amount_tax = fields.Float(string='Tổng thuế (ttb)', store=False, readonly=True, compute='_compute_ttb_amount_total')
 
@@ -550,7 +576,7 @@ class StockPicking(models.Model):
     def confirm_shipping_ticket_dc(self):
         if (not self.imported_ticket or not self.check_goods_ticket or not self.import_photos_dc) and self.ttb_stage == '4':
             raise UserError('Vui lòng cập nhật chứng từ vận chuyển trước khi xác nhận phiếu')
-        if not self.has_ticket:
+        if not self.has_ticket and self.ttb_stage == '4': #check điều kiện với phiếu nhập kho DC
                 raise UserError('Phiếu nhập kho DC chưa có phiếu chia hàng nên không thể xác nhận. Vui lòng kiểm tra lại!!!')
         ticket = self.env['goods.distribution.ticket'].search(
             [('stock_picking_id', '=', self.id), ('state', '=', 'confirmed')], limit=1)

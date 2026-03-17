@@ -16,6 +16,7 @@ class StockBarcodeIncomingController(StockBarcodeController):
                         if move_id:
                             move = request.env['stock.move'].browse(move_id)
                             line['stock_qty'] = move.stock_qty
+                            line['augges_qty_before_scan'] = move.augges_qty_before_scan or 0.0
                             line['original_quantity'] = sum(move.picking_id.inventory_origin_id.move_ids_without_package.filtered(lambda l: l.product_id == move.product_id).mapped('quantity')) if move.picking_id.inventory_origin_id else 0
                             if not move.picking_id.inventory_origin_id:
                                 line['is_inventory_kk'] = False
@@ -25,11 +26,6 @@ class StockBarcodeIncomingController(StockBarcodeController):
                                 line['mch2_wrong'] = True
                             else:
                                 line['mch2_wrong'] = False
-                            picking_name = move.picking_id.name
-                            if 'kcl' in picking_name:
-                                line['kcl'] = True
-                            else:
-                                line['kcl'] = False
                             if move.picking_id.inventory_origin_id:
                                 diff_qty = sum(move.picking_id.inventory_origin_id.move_ids_without_package.filtered(lambda l: l.product_id == move.product_id).mapped('diff_qty'))
                             else:
@@ -56,11 +52,23 @@ class StockBarcodeIncomingController(StockBarcodeController):
         extra = kwargs.get('extra', {})
         if 'model' in extra:
             vals['model'] = extra['model']
+            vals['res_model'] = extra['model']
+        else:
+            vals['model'] = 'stock.picking'
+            vals['res_model'] = 'stock.picking'
 
         if 'product_id' in extra:
             vals['product_id'] = extra['product_id']
 
+        if 'quantity' in extra:
+            vals['quantity'] = extra['quantity']
+
         if 'message' in extra:
             vals['message'] = str(extra['message'])
+
+        if not vals.get('product_id') and vals.get('barcode'):
+            product = request.env['product.product'].search([('barcode_search', '=', vals['barcode'])], limit=1)
+            if product:
+                vals['product_id'] = product.id
 
         request.env['scan.barcode.log'].create(vals)

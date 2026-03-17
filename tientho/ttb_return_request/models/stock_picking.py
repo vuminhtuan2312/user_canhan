@@ -638,6 +638,16 @@ class StockPicking(models.Model):
                 else:
                     raise UserError(f"Không tìm thấy đối tác có địa điểm khách hàng là {picking.location_id.name}. Vui lòng kiểm tra lại.")
 
+            if picking.picking_type_code and picking.picking_type_code == 'internal' and (picking.inventory_origin_id or picking.transfer_request_id) and not picking.partner_id:
+                partner_id = self.env['res.partner'].search([('property_stock_customer', '=', picking.location_id.id)], limit=1)
+                partner_id_dest = self.env['res.partner'].search([('property_stock_customer', '=', picking.location_dest_id.id)], limit=1)
+                if partner_id and partner_id_dest:
+                    raise UserError('Phiếu điều chuyển không hợp lệ, vui lòng kiểm tra địa điểm nguồn và địa điểm đích.')
+                if partner_id:
+                    picking.partner_id = partner_id
+                else:
+                    picking.partner_id = partner_id_dest
+
         # chỉ áp dụng cho phiếu nhặt thuộc đề nghị trả hàng
         pickings.filtered(lambda p: p.ttb_return_request_id)._rr_rule2_log_and_notify()
         return pickings
@@ -889,6 +899,7 @@ class StockPicking(models.Model):
             #vòng for tính tổng tiền và thuế ( xác nhận chấp nhận for 2 lần để hoàn thành task sớm)
             tax_total = 0
             ttb_amount_total = 0
+            tien_ck_total = 0
 
             for line in rec_stock.move_ids_without_package:
                 if line.quantity == 0: continue
@@ -951,7 +962,7 @@ class StockPicking(models.Model):
                 "UserIDXN": '',
                 'NgayXn': '',
             }
-            # no_tk_default, co_tk_default = self.env['ttb.augges'].get_no_co_from_dmnx(data['ID_Nx'], cursor)
+            no_tk_default, co_tk_default = self.env['ttb.augges'].get_no_co_from_dmnx(data['ID_Nx'], cursor)
             slnxm_id = self.env['ttb.augges'].insert_record('SlNxM', data, conn)
 
             count = 1
@@ -971,6 +982,8 @@ class StockPicking(models.Model):
                 if line.quantity == 0: continue
                 taxes_id = line.ttb_taxes_id.mapped('id_augges')
                 price_total = line.ttb_return_request_line_id.confirm_vendor_price * line.quantity if line.ttb_return_request_line_id else 0
+                tien_ck = (line.ttb_discount * price_total) / 100
+                tien_ck_total += tien_ck
 
                 base_lines = [line._prepare_base_line_for_taxes_computation()]
                 AccountTax._add_tax_details_in_base_lines(base_lines, rec_stock.company_id)
@@ -1070,6 +1083,50 @@ class StockPicking(models.Model):
                     'Co_Tk1': '',
                     'Stt_Dh': 0,
                     'Ghi_Chu': unicode_to_tcvn3("Thuế GTGT"),
+                }
+                self.env['ttb.augges'].insert_record("SlNxD", data, conn, False)
+                count += 1
+            if tien_ck_total:
+                data = {
+                    'ID': slnxm_id,
+                    'Stt': count,
+                    'md': 1,
+                    'Sngay': sngay,
+                    'ID_Dt': augges_id,
+
+                    'ID_Kho': rec_stock.location_id.warehouse_id.id_augges,
+                    'ID_Hang': None,
+                    'Sl_Qd': 0,
+                    'So_Luong': 0,
+                    'So_LuongT': 0,
+                    'Gia_Vat': 0,
+
+                    'Gia_Kvat': 0,
+                    'Gia_Qd': 0,
+                    'Don_Gia': 0,
+                    'T_Tien': tien_ck_total,
+                    'Tyle_Ck': 0,
+
+                    'ID_Tt': currency_id,
+                    'Ty_Gia': 0,
+                    'ID_Thue': None,
+                    'Tien_GtGt': 0,
+                    'Hs_Qd': '',
+
+                    'Don_Gia1': 0,
+                    'T_Tien1': 0,
+                    'Sl_Yc': 0,
+                    'Gia_Nt': 0,
+                    'Tien_Nt': 0,
+
+                    'Tien_Ck': 0,
+                    'Tien_CKPb': 0,
+                    'No_Tk': no_tk_default,
+                    'Co_Tk': co_tk_default,
+                    'No_Tk1': '',
+                    'Co_Tk1': '',
+                    'Stt_Dh': 0,
+                    'Ghi_Chu': unicode_to_tcvn3("Chiết khấu, giảm giá"),
                 }
                 self.env['ttb.augges'].insert_record("SlNxD", data, conn, False)
                 count += 1

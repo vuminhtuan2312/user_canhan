@@ -10,8 +10,10 @@
                 <field name="name" width="40%"/>
                 <field name="frequency_minutes" width="15%"/>
                 <field name="duration_minutes" width="15%"/>
+                <field name="area_type" width="10%"/>
                 <field name="area_ids" width="20%" widget="many2many_tags"/>
                 <field name="is_active" width="10%" widget="boolean_toggle"/>
+                <field name="is_special_apply" width="10%" widget="boolean_toggle" optional="show"/>
             </list>
         </field>
     </record>
@@ -29,13 +31,26 @@
                         <group>
                             <field name="frequency_minutes" help="Bao lâu sinh phiếu 1 lần"/>
                             <field name="duration_minutes" help="Thời gian để hoàn thành việc này"/>
+                            <field name="is_special_apply" widget="boolean_toggle"/>
                         </group>
                         <group>
                             <field name="area_ids" widget="many2many_tags"/>
+                            <field name="area_type" readonly="1"/>
                             <field name="is_active" widget="boolean_toggle"/>
                         </group>
                     </group>
                     <notebook>
+                        <page string="Áp dụng đặc biệt" name="special_apply" invisible="not is_special_apply">
+                            <field name="special_line_ids">
+                                <list editable="bottom">
+                                    <field name="name" optional="show"/>
+                                    <field name="dayofweek"/>
+                                    <field name="repeat_minutes"/>
+                                    <field name="apply_date_from" optional="show"/>
+                                    <field name="apply_date_to" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
                         <page string="Nội dung hướng dẫn">
                             <field name="description"/>
                             <separator string="Kết quả mong đợi"/>

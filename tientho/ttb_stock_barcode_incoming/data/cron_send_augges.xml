@@ -88,4 +88,15 @@ for warehouse in warehouses:
         <!-- Run daily at 07:00; Python code will check weekday and only execute on Wednesday. -->
         <field name="nextcall" eval="(DateTime.now().replace(hour=0, minute=0, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')" />
     </record>
+    <odoo>
+    <record id="ir_cron_auto_create_hka_picking" model="ir.cron">
+        <field name="name">Auto Create HK-A Picking</field>
+        <field name="model_id" ref="model_inventory_mch2_session"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_auto_create_hka_picking()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+        <field name="active">True</field>
+    </record>
+</odoo>
 </odoo>

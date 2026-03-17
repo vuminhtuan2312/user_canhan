@@ -4,12 +4,13 @@
     'category': 'Tools',
     'summary': "Quy trình mua hàng",
     'depends': ['base', 'ttb_approval', 'purchase_stock', 'ttb_product', 'sale_stock', 'web_grid', 'base_view_inheritance_extension',
-                'ttb_stock', 'binary_field_preview', 'point_of_sale', 'base_import', 'ttb_stock_barcode_incoming', 'ttb_stock_barcode_kiem_ke'],
+                'ttb_stock', 'binary_field_preview', 'point_of_sale', 'base_import'],
     'data': [
         # data always first
         'data/ir_sequence.xml',
         'data/ir_cron.xml',
         'data/ttb_currency.xml',
+        # 'data/sync_vendor_data.xml',
 
         'reports/report_layout.xml',
         'reports/report_purchaseorder.xml',

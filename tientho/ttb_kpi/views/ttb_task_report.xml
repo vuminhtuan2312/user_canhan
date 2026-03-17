@@ -111,7 +111,7 @@
                         </group>
                     </group>
                     <notebook>
-                        <page name="ttb_task_template_line" string="Danh sách công việc" invisible="group == 'quality_control' or state_qa == 'draft'">
+                        <page name="ttb_task_template_line" string="Danh sách công việc" invisible="group == 'quality_control'">
                             <button type="object" name="button_start" string="Bắt đầu đánh giá" class="oe_highlight d-md-none" invisible="state != 'new' or group == 'quality_control'"/>
                             <field name="line_ids" nolabel="1" mode="list,kanban"
                                        context="{
@@ -137,61 +137,53 @@
                             </field>
                             <button type="object" name="button_done" string="Hoàn thành" class="oe_highlight d-md-none" invisible="state != 'reviewing'"/>
                         </page>
-                        <page name="ttb_task_template_line" string="Danh sách công việc" invisible="group != 'quality_control' or (reviewer_id != uid and is_done == False)">
-                            <button type="object" name="action_start_qc" string="Bắt đầu chấm" class="oe_highlight d-md-none" invisible="reviewer_id != False or group != 'quality_control' or state not in ['new','reviewing','done_qa']"/>
-                            <button type="object" name="action_start_qa" string="Bắt đầu chấm chéo" class="oe_highlight d-md-none button_mismatch" invisible="qa_user_id != False or state not in ['new','reviewing','done_qc'] or group != 'quality_control'"/>
+                        <page name="ttb_task_template_line" string="Danh sách công việc" invisible="group != 'quality_control' or (reviewer_id != uid and is_qaqc_manager == False and is_user_ids == False)">
                             <button name="action_confirm_qc" type="object" string="Xác nhận" class="btn-primary" invisible="reviewer_id == False or state not in ['reviewing','done_qa']"/>
                             <button name="action_open_recheck_qc" type="object" string="Chấm lại QC" class="btn-warning" invisible="qc_retry_count &gt;= 1 or qc_done_time == False" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc"/>
                             <field name="line_ids" nolabel="1" mode="list,kanban"
                                        context="{
-                                        'kanban_view_ref': 'ttb_kpi.ttb_task_report_line_view_kanban',
+                                        'kanban_view_ref': 'ttb_kpi.kanban_quality_control_qc',
                                        }"  readonly="state == 'done' ">
                                 <list create="0" delete="0" editable="bottom" limit="2000">
                                     <field name="category_id"/>
                                     <field name="sequence"/>
-                                    <field name="cluster"/>
-                                    <field name="criteria"/>
-                                    <field name="standard" widget="many2many_tags"/>
-                                    <field name="rate_cluster" widget="percentage"/>
                                     <field name="template_line_id"/>
                                     <field name="requirement"/>
                                     <field name="kpi_type"/>
-                                    <field name="x_pass" readonly="check_permission_image != False"/>
-                                    <field name="fail" readonly="check_permission_image != False"/>
-                                    <field name="rate" widget="percentage"/>
-                                    <field name="image_ids" widget="many2many_binary" readonly="check_permission_image != False"/>
-                                    <field name="note"/>
+                                    <field name="x_pass" readonly="can_edit_report_qc == False"/>
+                                    <field name="fail" readonly="can_edit_report_qc == False"/>
+                                    <field name="image_ids" widget="many2many_binary" readonly="can_edit_report_qc == False"/>
+                                    <field name="note" readonly="can_edit_report_qc == False"/>
                                     <button name="action_open_form" type="object" string="Chế độ xem"/>
                                 </list>
                             </field>
-                            <button type="object" name="button_done" string="Hoàn thành" class="oe_highlight d-md-none" invisible="state != 'reviewing'"/>
+                            <button type="object" name="button_done" string="Hoàn thành" class="oe_highlight d-md-none" invisible="state != 'reviewing' or group == 'quality_control'"/>
                         </page>
-                        <page string="Danh sách công việc chấm chéo" invisible="group != 'quality_control' or (qa_user_id != uid and is_done == False)">
+                        <page string="Danh sách công việc chấm chéo" invisible="group != 'quality_control' or (qa_user_id != uid and is_qaqc_manager == False and is_user_ids == False)">
                             <button name="action_confirm_qa" type="object" string="Xác nhận" class="btn-primary" invisible="qa_user_id == False or state not in ['reviewing', 'done_qc']"/>
                             <button name="action_open_recheck_qa" type="object" string="Chấm lại QA" class="btn-warning" invisible="qa_retry_count &gt;= 1 or qa_done_time == False" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc"/>
                             <field name="line_id_cross_dot" nolabel="1" mode="list,kanban"
                                        context="{
-                                        'kanban_view_ref': 'ttb_kpi.ttb_task_report_line_view_kanban',
+                                        'kanban_view_ref': 'ttb_kpi.kanban_quality_control_qa',
                                        }"  readonly="state == 'done' ">
                                 <list create="0" delete="0" editable="bottom" limit="2000">
-                                    <field name="category_id"/>
+                                    <field name="category_id" />
                                     <field name="sequence"/>
                                     <field name="template_line_id"/>
                                     <field name="requirement"/>
                                     <field name="kpi_type"/>
-                                    <field name="x_pass"/>
-                                    <field name="fail"/>
-                                    <field name="rate" widget="percentage"/>
-                                    <field name="image_ids" widget="many2many_binary"/>
-                                    <field name="note"/>
+                                    <field name="x_pass" readonly="can_edit_report_qa == False"/>
+                                    <field name="fail" readonly="can_edit_report_qa == False"/>
+                                    <field name="image_ids" widget="many2many_binary" readonly="can_edit_report_qa == False"/>
+                                    <field name="note" readonly="can_edit_report_qa == False"/>
                                     <button name="action_open_form" type="object" string="Chế độ xem"/>
                                 </list>
                             </field>
                         </page>
-                        <page string="Danh sách tiêu chí lệch" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc">
-                            <button name="action_confirm_mismatch" string="Xác nhận" type="object" class="btn-primary" invisible="state != 'waiting'"/>
-                            <button name="action_choose_qc" string="Chọn kết quả QC" type="object" class="btn-primary button_mismatch" invisible="state != 'waiting'"/>
-                            <button name="action_choose_qa" string="Chọn kết quả QA" type="object" class="btn-primary button_mismatch" invisible="state != 'waiting'"/>
+                        <page string="Danh sách tiêu chí lệch" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc,ttb_kpi.group_ttb_kpi_admin_qa_qc">
+                            <button name="action_confirm_mismatch" string="Xác nhận" type="object" class="btn-primary" invisible="state != 'waiting'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc"/>
+                            <button name="action_choose_qc" string="Chọn kết quả QC" type="object" class="btn-primary button_mismatch" invisible="state != 'waiting'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc"/>
+                            <button name="action_choose_qa" string="Chọn kết quả QA" type="object" class="btn-primary button_mismatch" invisible="state != 'waiting'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc"/>
                             <field name="mismatch_ids" readonly="state == 'done'">
                                 <list editable="bottom" create="0" delete="0">
                                     <field name="selected"/>
@@ -201,10 +193,11 @@
                                     <field name="fail" readonly="1"/>
                                     <field name="image_ids" widget="many2many_binary" readonly="1"/>
                                     <field name="note" readonly="1"/>
+                                    <field name="reason_selection" />
                                 </list>
                             </field>
                         </page>
-                        <page string="Bảng chấm QC cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc">
+                        <page string="Bảng chấm QC cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc,ttb_kpi.group_ttb_kpi_admin_qa_qc">
                             <field name="qc_old_line_ids" readonly="1">
                                 <list>
                                     <field name="template_line_id"/>
@@ -215,7 +208,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Bảng chấm QA cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc">
+                        <page string="Bảng chấm QA cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc,ttb_kpi.group_ttb_kpi_admin_qa_qc">
                             <field name="qa_old_line_ids" readonly="1">
                                 <list>
                                     <field name="template_line_id"/>
@@ -226,7 +219,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Danh sách tiêu chí lệch cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc">
+                        <page string="Danh sách tiêu chí lệch cũ" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc,ttb_kpi.group_ttb_kpi_admin_qa_qc">
                             <field name="mismatch_old_ids" readonly="1">
                                 <list>
                                     <field name="score_type"/>
@@ -237,6 +230,19 @@
                                     <field name="note"/>
                                 </list>
 
+                            </field>
+                        </page>
+                        <page string="Lịch sử kết quả" invisible="group != 'quality_control'" groups="ttb_kpi.group_ttb_kpi_tn_cskh,ttb_kpi.group_ttb_kpi_tn_qa_qc,ttb_kpi.group_ttb_kpi_admin_qa_qc">
+                            <field name="history_ids" readonly="1">
+                                <list>
+                                    <field name="template_line_id"/>
+                                    <field name="score_type"/>
+                                    <field name="x_pass"/>
+                                    <field name="fail"/>
+                                    <field name="note"/>
+                                    <field name="changed_by"/>
+                                    <field name="changed_time"/>
+                                </list>
                             </field>
                         </page>
                         <page string="Điểm QA/QC" invisible="group != 'quality_control'">
@@ -283,7 +289,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Người phê duyệt phiếu">
+                        <page string="Người phê duyệt phiếu" invisible="group == 'quality_control'">
                             <field name="approver_ids" readonly="1">
                                 <list editable="bottom">
                                     <field name="user_id"/>
@@ -337,6 +343,25 @@
             </list>
         </field>
     </record>
+    <record id="ttb_task_report_line_cross_view_list" model="ir.ui.view">
+        <field name="name">ttb.task.report.line.view.list</field>
+        <field name="model">ttb.task.report.line</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0" editable="top">
+                <field name="report_cross_id" string="Phiếu chéo" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="kpi_type" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="qa_done_time_cross" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="qa_user_id_cross" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="user_branch_cross_id" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="area_id_cross" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="categ_id_cross" optional="show" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="template_line_id" optional="show" readonly="1" options="{'no_create': True,'no_open': True}"/>
+                <field name="requirement" optional="hide" readonly="1"/>
+                <field name="x_pass" readonly="1"/>
+                <field name="fail" readonly="1"/>
+            </list>
+        </field>
+    </record>
     <record id="ttb_task_report_line_check_list_view_list" model="ir.ui.view">
         <field name="name">ttb.task.report.line.check.list.view.list</field>
         <field name="model">ttb.task.report.line</field>
@@ -384,14 +409,29 @@
         </field>
     </record>
 
+    <record id="image_ttb_task_report_line_quality_control_view_form" model="ir.ui.view">
+        <field name="name">image.ttb.task.report.line.view.form</field>
+        <field name="model">ttb.task.report.line</field>
+        <field name="arch" type="xml">
+            <form create="0" delete="0">
+                <group>
+                    <field name="note" required="1"/>
+                    <field name="image_ids" widget="many2many_binary_camera" readonly="state == 'done'" required="1"/>
+                </group>
+            </form>
+        </field>
+    </record>
+
     <record id="image_ttb_task_report_line_view_form" model="ir.ui.view">
         <field name="name">image.ttb.task.report.line.view.form</field>
         <field name="model">ttb.task.report.line</field>
         <field name="arch" type="xml">
             <form create="0" delete="0">
                 <group>
-                    <field name="note"/>
-                    <field name="image_ids" widget="many2many_binary_camera" readonly="state == 'done'"/>
+                    <field name="solution_plan" invisible="show_solution_fields == False"/>
+                    <field name="urgency_level" invisible="show_solution_fields == False"/>
+                    <field name="process_status" invisible="show_solution_fields == False"/>
+                    <field name="image_ids" widget="many2many_binary" options="{'multiple': True}"/>
                     <button type="object" name="button_fail_form" string="Xác nhận"/>
                 </group>
             </form>
@@ -404,7 +444,7 @@
         <field name="arch" type="xml">
             <form create="0" delete="0">
                 <group>
-                    <field name="image_ids" widget="many2many_binary_camera" readonly="state == 'done' "/>
+                    <field name="image_ids" widget="many2many_binary_camera" readonly="state == 'done'" required="1"/>
                 </group>
             </form>
         </field>
@@ -447,9 +487,158 @@
                                     <field name="requirement"/>
                                 </i>
                             </div>
-<!--                            <div name="action_open_image" class="col-4">-->
-<!--                                <button invisible="state == 'done'" class="btn btn-primary" name="action_open_image" type="object">Chụp ảnh</button>-->
-<!--                            </div>-->
+                        </div>
+                        <div class="row mb4">
+                            <div class="col-10 oe_kanban_card">
+                                <field name="image_ids" widget="many2many_binary"/>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+    <record id="kanban_quality_control_qa" model="ir.ui.view">
+        <field name="name">view.kanban.quality.control.qa</field>
+        <field name="model">ttb.task.report.line</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile o_kanban_small_column" create="0" delete="0" can_open="0" default_order="sequence" limit="2000">
+                <field name="x_pass"/>
+                <field name="fail"/>
+                <field name="sequence"/>
+                <field name="template_line_id"/>
+                <field name="requirement"/>
+                <field name="image_ids" widget="many2many_binary"/>
+                <field name="can_edit_report_qa"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="row mb4">
+                            <div  class="col-6">
+                                <b>
+                                    <field name="sequence"/>
+                                    <span class="o_form_label">. </span>
+                                    <field name="template_line_id"/>
+                                </b>
+                            </div>
+                            <div name="button_x_pass" class="col-2">
+                                <t t-if="record.x_pass.raw_value">
+                                    <button class="btn btn-primary"
+                                            t-att-disabled="record.can_edit_report_qa.raw_value == false"
+                                            name="button_x_pass"
+                                            type="object">
+                                        Đạt
+                                    </button>
+                                </t>
+                                <t t-if="!record.x_pass.raw_value">
+                                    <button class="btn btn-outline-secondary"
+                                            t-att-disabled="record.can_edit_report_qa.raw_value == false"
+                                            name="button_x_pass"
+                                            type="object">
+                                        Đạt
+                                    </button>
+                                </t>
+                            </div>
+                            <div name="button_fail" class="col-2">
+                                <t t-if="record.fail.raw_value">
+                                    <button class="btn btn-primary"
+                                            t-att-disabled="record.can_edit_report_qa.raw_value == false"
+                                            name="button_fail"
+                                            type="object">
+                                        Không
+                                    </button>
+                                </t>
+                                <t t-if="!record.fail.raw_value">
+                                    <button class="btn btn-outline-secondary"
+                                            t-att-disabled="record.can_edit_report_qa.raw_value == false"
+                                            name="button_fail"
+                                            type="object">
+                                        Không
+                                    </button>
+                                </t>
+                            </div>
+                        </div>
+                        <div class="row mb4">
+                            <div  class="col-6">
+                                <i>
+                                    <field name="requirement"/>
+                                </i>
+                            </div>
+                        </div>
+                        <div class="row mb4">
+                            <div class="col-10 oe_kanban_card">
+                                <field name="image_ids" widget="many2many_binary"/>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+    <record id="kanban_quality_control_qc" model="ir.ui.view">
+        <field name="name">view.kanban.quality.control.qc</field>
+        <field name="model">ttb.task.report.line</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile o_kanban_small_column" create="0" delete="0" can_open="0" default_order="sequence" limit="2000">
+                <field name="x_pass"/>
+                <field name="fail"/>
+                <field name="sequence"/>
+                <field name="template_line_id"/>
+                <field name="requirement"/>
+                <field name="image_ids" widget="many2many_binary"/>
+                <field name="can_edit_report_qc"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="row mb4">
+                            <div  class="col-6">
+                                <b>
+                                    <field name="sequence"/>
+                                    <span class="o_form_label">. </span>
+                                    <field name="template_line_id"/>
+                                </b>
+                            </div>
+                             <div name="button_x_pass" class="col-2">
+                                <t t-if="record.x_pass.raw_value">
+                                    <button class="btn btn-primary"
+                                            t-att-disabled="record.can_edit_report_qc.raw_value == false"
+                                            name="button_x_pass"
+                                            type="object">
+                                        Đạt
+                                    </button>
+                                </t>
+                                <t t-if="!record.x_pass.raw_value">
+                                    <button class="btn btn-outline-secondary"
+                                            t-att-disabled="record.can_edit_report_qc.raw_value == false"
+                                            name="button_x_pass"
+                                            type="object">
+                                        Đạt
+                                    </button>
+                                </t>
+                            </div>
+                            <div name="button_fail" class="col-2">
+                                <t t-if="record.fail.raw_value">
+                                    <button class="btn btn-primary"
+                                            t-att-disabled="record.can_edit_report_qc.raw_value == false"
+                                            name="button_fail"
+                                            type="object">
+                                        Không
+                                    </button>
+                                </t>
+                                <t t-if="!record.fail.raw_value">
+                                    <button class="btn btn-outline-secondary"
+                                            t-att-disabled="record.can_edit_report_qc.raw_value == false"
+                                            name="button_fail"
+                                            type="object">
+                                        Không
+                                    </button>
+                                </t>
+                            </div>
+                        </div>
+                        <div class="row mb4">
+                            <div  class="col-6">
+                                <i>
+                                    <field name="requirement"/>
+                                </i>
+                            </div>
                         </div>
                         <div class="row mb4">
                             <div class="col-10 oe_kanban_card">
@@ -547,6 +736,14 @@
         <field name="search_view_id" ref="ttb_task_report_line_view_search"/>
         <field name="context">{}</field>
         <field name="domain">[("report_id.state", "!=", "cancel"), ("report_id.kpi_type_id.code", "in", ["CSKH", "VM", "VS"])]</field>
+     </record>
+    <record id="ttb_task_report_line_cross_action" model="ir.actions.act_window">
+        <field name="name">Kết quả chấm chéo</field>
+        <field name="res_model">ttb.task.report.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="view_id" ref="ttb_task_report_line_cross_view_list"/>
+        <field name="context">{}</field>
+        <field name="domain">[("report_cross_id.state", "in", ["waiting",'done']), ("report_cross_id.kpi_type_id.code", "in", ["VM", "VS", "KVC"]), ("report_cross_id.group", "=", "quality_control")]</field>
      </record>
     <record id="ttb_task_report_line_check_list_action" model="ir.actions.act_window">
         <field name="name">Kết quả chấm Check list</field>

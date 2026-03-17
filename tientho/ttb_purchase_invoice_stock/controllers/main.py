@@ -33,6 +33,7 @@ class EinvoiceRequestController(http.Controller):
         # Nếu có pos_order, điền thông tin vào form
         if pos_order:
             values['order_info'] = {
+                'buyer_name': pos_order.buyer_name or '',
                 'customer_name': pos_order.partner_name or '',
                 'customer_vat': pos_order.partner_vat or '',
                 'customer_address': pos_order.partner_address or '',
@@ -67,6 +68,7 @@ class EinvoiceRequestController(http.Controller):
             'error': None,
             'message': None,
             'order_info': {
+                'buyer_name': post.get('buyer_name', ''),
                 'customer_name': post.get('customer_name', ''),
                 'customer_vat': post.get('customer_vat', ''),
                 'customer_address': post.get('customer_address', ''),
@@ -117,6 +119,7 @@ class EinvoiceRequestController(http.Controller):
         #     customer_vat = ''
 
         update_data = {
+            'buyer_name': post.get('buyer_name'),
             'partner_name': post.get('customer_name'),
             'partner_vat': customer_vat,
             'partner_address': post.get('customer_address'),

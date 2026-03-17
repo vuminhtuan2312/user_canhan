@@ -18,6 +18,19 @@
             </xpath>
         </field>
     </record>
+
+    <!-- Thêm checkbox Là Nhà cung cấp vào form partner -->
+    <record id="view_partner_is_vendor_form" model="ir.ui.view">
+        <field name="name">res.partner.is_vendor.form.inherit</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='purchase']" position="inside">
+                <field name="is_vendor"/>
+            </xpath>
+        </field>
+    </record>
+
     <record id="inherit_res_partner_search" model="ir.ui.view">
         <field name="name">res.partner.search.inherit</field>
         <field name="model">res.partner</field>
@@ -25,6 +38,10 @@
         <field name="arch" type="xml">
             <xpath expr="//search/field[@name='name']" position="after">
                 <field name="augges_id"/>
+            </xpath>
+            <xpath expr="//filter[@name='inactive']" position="before">
+                <filter string="Là Nhà cung cấp" name="is_vendor" domain="[('is_vendor', '=', True)]"/>
+                <separator/>
             </xpath>
         </field>
     </record>

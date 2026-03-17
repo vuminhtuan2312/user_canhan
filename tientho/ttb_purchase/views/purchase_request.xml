@@ -87,6 +87,7 @@
                                     <field name="number_of_cases" column_invisible="parent.type != 'imported_goods'" optional="show"/>
                                     <field name="demand_qty" readonly="parent.state != 'new'"/>
                                     <field name="stock_qty" optional="show" column_invisible="parent.type == 'imported_goods'"/>
+                                    <field name="stock_augges" column_invisible="parent.type == 'imported_goods'" readonly="state != 'new'"/>
                                     <field name="sale_30_qty" optional="show" column_invisible="parent.type == 'imported_goods'"/>
                                     <field name="sale_90_qty" optional="show" column_invisible="parent.type == 'imported_goods'"/>
                                     <field name="sale_days" optional="show" column_invisible="parent.type == 'imported_goods'"/>

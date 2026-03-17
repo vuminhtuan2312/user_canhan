@@ -14,6 +14,7 @@ _logger = logging.getLogger(__name__)
 
 class StockPicking(models.Model):
     _inherit = 'stock.picking'
+    _AUGGES_QTY_THRESHOLD_PARAM = 'ttb_stock_barcode_incoming.augges_qty_threshold'
 
     shelf_location = fields.Char(string='Thứ tự kiểm Quầy/Kệ')
     inventory_origin_id = fields.Many2one('stock.picking', 'Phiếu kiểm kê gốc', index=True)
@@ -46,6 +47,21 @@ class StockPicking(models.Model):
     shelf_location_id = fields.Many2one('shelf.location', string='Quầy/kệ', help='Chọn quầy kệ cho phiếu kiểm kê', tracking=True)
     mch_category_id = fields.Many2one('product.category', string='Mã MCH2', tracking=True)
     waiting_to_push_augges = fields.Boolean(string='Đang chờ đẩy Augges', help='Đánh dấu phiếu đang chờ đẩy sang Augges sau khi hoàn thành', tracking=True)
+    augges_qty_threshold = fields.Integer(
+        string='Ngưỡng tồn Augges cho phép nhập tay',
+        compute='_compute_augges_qty_threshold',
+        store=False,
+    )
+
+    def _compute_augges_qty_threshold(self):
+        value = self.env['ir.config_parameter'].sudo().get_param(self._AUGGES_QTY_THRESHOLD_PARAM, '20')
+        try:
+            threshold = int(value)
+        except (TypeError, ValueError):
+            threshold = 20
+        for rec in self:
+            rec.augges_qty_threshold = max(threshold, 0)
+
     @api.onchange('shelf_location_id')
     def _onchange_shelf_location_id(self):
         for rec in self:
@@ -81,7 +97,8 @@ class StockPicking(models.Model):
     )
     phieu_kk_id = fields.Many2one('inventory.mch2.session', string='Phiếu KK')
     hk1_id = fields.Many2one('inventory.mch2.session', string='Phiếu HK1')
-    hk_a_id = fields.Many2one('inventory.mch2_session', string='Phiếu HK-A')
+
+    hk_a_id = fields.Many2one('inventory.mch2.session', string='Phiếu HK-A')
 
     sp_augges_2 = fields.Char(
         string='Số phiếu Augges 2',
@@ -418,8 +435,6 @@ class StockPicking(models.Model):
                 'name': move.name,
                 'product_id': move.product_id.id,
                 'product_uom': move.product_uom.id,
-                'product_uom_qty': abs(move.diff_qty),
-                'quantity': abs(move.diff_qty),
                 'stock_qty': move.stock_qty,
                 'location_id': move.location_id.id,
                 'location_dest_id': move.location_dest_id.id,
@@ -502,34 +517,26 @@ class StockPicking(models.Model):
                     if line.product_id.id in existing_product_ids:
                         line.write({'is_cong_don': True})
                 # # Kiểm tra sản phẩm hiện tại có trùng với các phiếu khác không
-                # if existing_stock_ids and not rec.disable_inventory:
-                #     # Tạo thông báo chi tiết cho từng phiếu
-                #     error_details = []
-                #     for stock in existing_stock_ids:
-                #         # Lấy các sản phẩm trùng lặp trong phiếu này
-                #         duplicate_in_stock = self.env['stock.move'].search([
-                #             ('state', '=', 'done'),
-                #             ('picking_id', '=', stock.id),
-                #             ('product_id', 'in', self_products),
-                #             ('quantity', '>', 0)
-                #         ]).mapped('product_id')
-                #
-                #         if duplicate_in_stock:
-                #             product_info = [f"{p.display_name} - {p.barcode or 'Không có mã vạch'}" for p in
-                #                             duplicate_in_stock]
-                #             product_names = ', '.join(product_info)
-                #             error_details.append(
-                #                 f"Phiếu {stock.name} ({stock.shelf_location or 'N/A'}): {product_names}")
-                #
-                #     error_message = '\n'.join(error_details)
-                #     raise UserError(
-                #         f'Các sản phẩm sau đã tồn tại trong phiếu kiểm kê khác:\n{error_message}\n'
-                #         f'Hãy kiểm tra hoặc xóa những sản phẩm này ra khỏi phiếu!!!'
-                #     )
+                if stock_move_ids:
+                    # Tạo thông báo chi tiết cho từng phiếu
+                    error_details = []
+                    for stock in stock_move_ids:
+
+                        product_info = [f"{p.product_id.display_name} - {p.product_id.barcode or 'Không có mã vạch'}" for p in
+                                        stock]
+                        product_names = ', '.join(product_info)
+                        error_details.append(
+                            f"Phiếu {stock.picking_id.name} ({stock.picking_id.shelf_location or 'N/A'}): {product_names}")
+
+                    error_message = '\n'.join(error_details)
+                    raise UserError(
+                        f'Các sản phẩm sau đã tồn tại trong phiếu kiểm kê khác:\n{error_message}\n'
+                        f'Hãy kiểm tra hoặc đưa số lượng những sản phẩm này về 0!!!'
+                    )
                 rec.diff_product_rate = 0
                 rec.total_diff_qty = 0
-            if total_quantity_products < rec.min_products_to_check:
-                raise ValidationError('Bạn chưa quét đủ số lượng sản phẩm!!!')
+            # if total_quantity_products < rec.min_products_to_check:
+            #     raise ValidationError('Bạn chưa quét đủ số lượng sản phẩm!!!')
 
             if rec.shelf_location and 'hậu kiểm lần 2' in rec.shelf_location.lower():
                 rec.diff_product_rate = 0
@@ -1089,6 +1096,8 @@ class StockPicking(models.Model):
 
         if 'pickup_status' in self._fields and 'pickup_status' not in fields:
             fields.append('pickup_status')
+        if 'augges_qty_threshold' not in fields:
+            fields.append('augges_qty_threshold')
         return fields
 
     @api.model

@@ -19,6 +19,13 @@ patch(BarcodePickingModel.prototype, {
         return this.record.picking_type_code == 'incoming';
     },
 
+    get displayAddProductButton() {
+        if (this.record?.picking_type_code === 'inventory_counting') {
+            return false;
+        }
+        return super.displayAddProductButton;
+    },
+
     async openAccountantForm(barcodeData=false) {
         return await this.action.doAction(
             "ttb_stock_barcode_incoming.ttb_stock_barcode_incoming_stock_picking_action",
@@ -35,7 +42,10 @@ patch(BarcodePickingModel.prototype, {
     
     // Log thông tin mỗi khi quét mã
     async processBarcode(barcode, options={}) {
-        await logStockBarcode('scan', barcode, this.record.id);
+        await logStockBarcode('scan', barcode, this.record.id, {
+            model: 'stock.picking',
+            quantity: 1,
+        });
         return await super.processBarcode(...arguments)
     },
 

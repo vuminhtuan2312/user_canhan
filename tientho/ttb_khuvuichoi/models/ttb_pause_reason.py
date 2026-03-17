@@ -7,3 +7,4 @@ class TtbPauseReason(models.Model):
 
     name = fields.Char(string='Tên lý do', required=True)
     code = fields.Char(string='Mã lý do')
+    is_cancel_reason = fields.Boolean(string='Lý do để hủy', default=False)

@@ -116,6 +116,10 @@
                                             <table class="ttb-ei-info">
                                                 <tbody>
                                                     <tr>
+                                                        <th>Tên người mua hàng</th>
+                                                        <td><t t-esc="order_info.get('buyer_name', '')"/></td>
+                                                    </tr>
+                                                    <tr>
                                                         <th>Tên công ty / Tên người mua</th>
                                                         <td><t t-esc="order_info.get('customer_name', '')"/></td>
                                                     </tr>
@@ -226,9 +230,13 @@
                                                placeholder="Ví dụ: 12345678"/>
                                         <div id="invoiceHelp" class="form-text"><i>Bạn hãy nhập dãy số <b>Mã Hóa Đơn</b> trên <b>HOÁ ĐƠN BÁN LẺ</b></i></div>
                                     </div>
+                                    <div class="mb-3">
+                                        <label for="buyer_name" class="form-label">Tên người mua hàng <span style="color: red;">*</span></label>
+                                        <input type="text" class="form-control" id="buyer_name" name="buyer_name" required="required" t-att-value="order_info.get('buyer_name', '')"/>
+                                    </div>
 
                                     <div class="mb-3">
-                                        <label for="customer_name" class="form-label">Tên công ty / Tên người mua <span style="color: red;">*</span></label>
+                                        <label for="customer_name" class="form-label">Tên công ty<span style="color: red;">*</span></label>
                                         <input type="text" class="form-control" id="customer_name" name="customer_name" required="required" t-att-value="order_info.get('customer_name', '')"/>
                                     </div>
 
