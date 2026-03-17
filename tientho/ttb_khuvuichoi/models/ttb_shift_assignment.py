@@ -4,6 +4,20 @@ from odoo.exceptions import UserError
 from datetime import datetime, timedelta
 
 
+def _parse_area_type_from_shift_name(shift_name):
+    if not shift_name or not isinstance(shift_name, str):
+        return False
+    name = (shift_name or '').strip().lower()
+    if 'khu vui chơi' in name:
+        return 'playground'
+    if 'bán lẻ' in name:
+        return 'retail'
+    if 'kho' in name:
+        return 'warehouse'
+    if 'khác' in name:
+        return 'other'
+    return False
+
 class TtbShiftAssignment(models.Model):
     _name = 'ttb.shift.assignment'
     _description = 'Phiếu phân công ca'
@@ -13,6 +27,13 @@ class TtbShiftAssignment(models.Model):
     date = fields.Date(string='Ngày phân công', default=fields.Date.context_today)
 
     shift_id = fields.Many2one('resource.calendar', string='Ca làm việc', required=True)
+    # Loại khu vực: dùng chung selection ttb.area.type, tự fill từ tên ca (Ca + Khu vực)
+    area_type = fields.Selection(
+        selection='_get_area_type_selection',
+        string='Loại khu vực',
+        compute='_compute_area_type',
+        store=True,
+    )
     branch_id = fields.Many2one('ttb.branch', string='Cơ sở', required=True)
     manager_id = fields.Many2one('hr.employee', string='Quản lý ca')
 
@@ -42,6 +63,18 @@ class TtbShiftAssignment(models.Model):
         string='Công việc phát sinh',
         domain = [('is_adhoc', '=', True)]
     )
+
+    def _get_area_type_selection(self):
+        """Dùng chung selection với ttb.area (trường type)."""
+        return self.env['ttb.area']._fields['type'].selection
+
+    @api.depends('shift_id', 'shift_id.name')
+    def _compute_area_type(self):
+        for rec in self:
+            if rec.shift_id and rec.shift_id.name:
+                rec.area_type = _parse_area_type_from_shift_name(rec.shift_id.name)
+            else:
+                rec.area_type = False
 
     # ---------------------------------------------------------
     # CRON: Tự động sinh phiếu phân công hàng ngày
@@ -108,7 +141,10 @@ class TtbShiftAssignment(models.Model):
 
         self._unlink_unfinished_tasks()
 
-        areas = self.env['ttb.area'].search([('ttb_branch_ids', 'in', self.branch_id.id)])
+        area_domain = [('ttb_branch_ids', 'in', self.branch_id.id)]
+        if self.area_type:
+            area_domain.append(('type', '=', self.area_type))
+        areas = self.env['ttb.area'].search(area_domain)
         lines_commands = []
         existing_area_ids = self.line_ids.mapped('area_id.id')
 
@@ -144,6 +180,22 @@ class TtbShiftAssignment(models.Model):
     # ---------------------------------------------------------
     # HELPER: Sinh task tự động
     # ---------------------------------------------------------
+    def _get_special_repeat_minutes_from_template(self, template):
+        """Lấy tần suất thực hiện (phút) từ TAB Áp dụng đặc biệt của Mẫu công việc theo ngày phân công."""
+        self.ensure_one()
+        if not template or not template.is_special_apply or not self.date:
+            return 0
+
+        dayofweek = str(self.date.weekday())  # 0=Monday, 6=Sunday
+        lines = template.special_line_ids.filtered(lambda l: l.dayofweek == dayofweek and l.repeat_minutes)
+
+        lines = lines.filtered(
+            lambda l: (not l.apply_date_from or l.apply_date_from <= self.date)
+            and (not l.apply_date_to or l.apply_date_to >= self.date)
+        )
+        line = lines[:1]
+        return int(line.repeat_minutes) if line and line.repeat_minutes else 0
+
     def _generate_automatic_tasks(self):
         TaskObj = self.env['ttb.operational.task']
         start_dt, end_dt = self._get_shift_time_range()
@@ -173,13 +225,17 @@ class TtbShiftAssignment(models.Model):
             if not area or not assigned_employees:
                 continue
 
-            templates = self.env['ttb.work.template'].search([
+            template_domain = [
                 ('area_ids', 'in', area.id),
                 ('is_active', '=', True),
-            ])
+            ]
+            if self.area_type:
+                template_domain.append(('area_type', '=', self.area_type))
+            templates = self.env['ttb.work.template'].search(template_domain)
 
             for template in templates:
-                freq = template.frequency_minutes or 60
+                special_freq = self._get_special_repeat_minutes_from_template(template)
+                freq = (special_freq or 0) or (template.frequency_minutes or 0) or 60
                 if freq <= 0:
                     continue
 

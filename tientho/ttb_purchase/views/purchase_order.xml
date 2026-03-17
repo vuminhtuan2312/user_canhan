@@ -6,6 +6,9 @@
         <field name="inherit_id" ref="purchase.purchase_order_form"/>
         <field name="priority">10</field>
         <field name="arch" type="xml">
+            <field name="partner_id" position="attributes">
+                <attribute name="options">{'no_create': True, 'no_quick_create': True}</attribute>
+            </field>
             <header position="inside">
                 <button name="%(ttb_purchase.action_purchase_order_payment_type_wizard)d"
                         type="action"
@@ -107,6 +110,7 @@
                 <field name="cbm" optional="show" column_invisible="parent.ttb_type != 'imported_goods'"/>
                 <field name="weight" optional="show" column_invisible="parent.ttb_type != 'imported_goods'"/>
                 <field name="ttb_stock_qty" optional="show"/>
+                <field name="stock_augges" optional="show" readonly="state != 'draft'"/>
                 <field name="ttb_sale_30_qty" optional="show"/>
                 <field name="ttb_sale_90_qty" optional="show"/>
                 <field name="ttb_sale_days" optional="show"/>

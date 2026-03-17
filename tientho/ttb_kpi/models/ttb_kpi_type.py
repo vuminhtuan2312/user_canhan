@@ -121,12 +121,12 @@ class TtbKpiType(models.Model):
         today_weekday = today.weekday()
         for schedule in kpi.schedule_ids:
             if today_weekday != int(schedule.day_of_week):
-                return
+                continue
 
             if schedule.interval_type == "biweekly":
                 week_number = today.isocalendar()[1]
                 if week_number % 2 == 0:
-                    return
+                    continue
 
             start_weekday = int(schedule.day_of_week)
             deadline_weekday = int(schedule.deadline)
@@ -164,11 +164,11 @@ class TtbKpiType(models.Model):
             if not reviewer:
                 continue
 
-            base_domain_exist = [
-                ('kpi_type_id', '=', kpi.id),
-                ('deadline', '=', deadline),
-                ('user_branch_id', '=', branch.id),
-            ]
+            # base_domain_exist = [
+            #     ('kpi_type_id', '=', kpi.id),
+            #     ('deadline', '=', deadline),
+            #     ('user_branch_id', '=', branch.id),
+            # ]
             if kpi.is_checklist_restaurant:
                 all_evaluate_users = self.env['res.users'].sudo().search([
                     ('employee_id.job_id', 'in', kpi.job_ids_user.ids),
@@ -179,13 +179,12 @@ class TtbKpiType(models.Model):
                     continue
 
                 selected_employee = random.choice(all_evaluate_users)
-
-                domain_exist = base_domain_exist + [
-                    ('user_id', '=', selected_employee.id)
-                ]
-
-                if TaskReport.search(domain_exist, limit=1):
-                    continue
+                # domain_exist = [
+                #     ('user_id', '=', selected_employee.id)
+                # ]
+                #
+                # if TaskReport.search(domain_exist, limit=1):
+                #     continue
 
                 TaskReport.create({
                     'kpi_type_id': kpi.id,
@@ -196,8 +195,8 @@ class TtbKpiType(models.Model):
                     'user_id': selected_employee.id,
                 })
             else:
-                if TaskReport.search(base_domain_exist, limit=1):
-                    continue
+                # if TaskReport.search(base_domain_exist, limit=1):
+                #     continue
 
                 report = TaskReport.create({
                     'kpi_type_id': kpi.id,

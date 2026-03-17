@@ -9,6 +9,7 @@ class ProductProduct(models.Model):
     barcode_search = fields.Char(string='Trường ảo sinh domain barcode', compute='_compute_barcode_search', search='_search_barcode_search')
     # TODO: Thiện để tạm vào module này để ko phải update module gốc
     barcode_k = fields.Char(index='trigram')
+    # Giữ lại để tương thích các module đang tham chiếu, sẽ bỏ ở đợt cleanup sau.
     require_scan = fields.Boolean(
         related="product_tmpl_id.require_scan",
         store=False
@@ -46,7 +47,6 @@ class ProductProduct(models.Model):
             'default_code',
             'barcode_vendor',
             'barcode_k',
-            'require_scan',
         ]
     def get_price_pol(self):
         purchase_order_lines = self.env['purchase.order.line'].search([
@@ -114,7 +114,8 @@ class ProductTemplate(models.Model):
 
     # TODO: Thiện để tạm vào module này để ko phải update module gốc
     barcode_k = fields.Char(index='trigram')
+    # Giữ lại để tương thích các module đang tham chiếu, sẽ bỏ ở đợt cleanup sau.
     require_scan = fields.Boolean(
         string="Bắt buộc quét barcode",
-        help="Nếu bật, sản phẩm chỉ được tăng số lượng bằng quét barcode"
+        help="Trường tương thích tạm thời, dự kiến bỏ sau."
     )

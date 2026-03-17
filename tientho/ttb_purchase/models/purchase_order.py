@@ -253,6 +253,19 @@ class PurchaseOrder(models.Model):
             self.ttb_branch_id = default_branch.id
             self.picking_type_id = default_picking_type.id
 
+    @api.onchange('partner_id')
+    def _onchange_partner_id_supplier_discount(self):
+        for rec in self:
+            for line in rec.order_line:
+                if not line.product_id:
+                    line.ttb_ck_co_dinh = 0.0
+                    line.ttb_ck_thang = 0.0
+                    line.ttb_ck_san_pham = 0.0
+                    continue
+                ck_vals = line._get_supplier_discount_vals()
+                for key, value in ck_vals.items():
+                    setattr(line, key, value)
+
     @api.depends('request_type')
     def _compute_order_user_id(self):
         for rec in self:
@@ -790,7 +803,7 @@ class PurchaseOrder(models.Model):
                         stock_cache[key] = 0.0
 
 
-                line.ttb_stock_qty = stock_cache[key]
+                line.stock_augges = stock_cache[key]
         return {
             'type': 'ir.actions.client',
             'tag': 'reload',

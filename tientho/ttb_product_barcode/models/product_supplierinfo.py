@@ -103,3 +103,68 @@ order by SlNxD.ID_Hang asc
         cursor.close()
         conn.close()
         _logger.info("vendor price create completed successfully!")
+
+    @api.model
+    def load(self, fields, data):
+        """
+        Ghi đè trực tiếp hàm load() của base_import để tối ưu tìm kiếm quan hệ
+        Biến độ phức tạp của name_search từ O(N) thành O(1) in-memory
+        """
+        # Tránh can thiệp gián đoạn bằng cách copy fields và data ra list mới
+        new_fields = list(fields)
+        new_data = [list(row) for row in data]
+        # Cấu hình field nào cần Cache map ID dựa trên các trường search điển hình
+        optimize_config = {
+            'partner_id': {
+                'model': 'res.partner',
+                'search_fields': ['ref', 'name', 'vat'],
+            },
+            'product_tmpl_id': {
+                'model': 'product.template',
+                'search_fields': ['default_code', 'barcode', 'name'],
+            },
+            'product_id': {
+                'model': 'product.product',
+                'search_fields': ['default_code', 'barcode', 'name'],
+            }
+        }
+        for field_name, config in optimize_config.items():
+            # Chỉ tối ưu nếu Field đó được người dùng chọn import
+            if field_name in new_fields:
+                idx = new_fields.index(field_name)
+
+                # 1. Thu thập toàn bộ các Text từ file import (chỉ lấy unique set để giảm query)
+                raw_values = {
+                    str(row[idx]).strip()
+                    for row in new_data
+                    if row[idx] and str(row[idx]).strip()
+                }
+                if not raw_values:
+                    continue
+                # 2. Xây dựng domain search gồm nhiều trường (Mã, Barcode, Text) với điều kiện OR
+                domain = []
+                for s_field in config['search_fields']:
+                    domain = ['|'] + domain if domain else domain
+                    domain.append((s_field, 'in', list(raw_values)))
+                # 3. Query 1 Lần Duy Nhất (Bulk Fetch) từ DB
+                fetch_fields = ['id'] + config['search_fields']
+                records = self.env[config['model']].with_context(active_test=False).search_read(
+                    domain, fetch_fields
+                )
+                # 4. Đưa vào Map Dictionary in-memory
+                id_map = {}
+                for rec in records:
+                    for s_field in config['search_fields']:
+                        val = rec.get(s_field)
+                        if val:
+                            id_map[str(val).strip()] = rec['id']
+                # 5. Ghi đè: Thay Text tham chiếu bằng ID Database (Integer)
+                for row in new_data:
+                    cell_val = str(row[idx]).strip() if row[idx] else False
+                    if cell_val and cell_val in id_map:
+                        row[idx] = id_map[cell_val]
+                # 6. Ép chuẩn Import: Thêm Hậu tố "/.id" để chặn cơ chế name_search của thằng base_import sau class này
+                new_fields[idx] = f'{field_name}/.id'
+
+        # Đẩy trả ngược data sạch đã được gán ID cho base_import xử lý bước Save
+        return super(SupplierInfo, self).load(new_fields, new_data)

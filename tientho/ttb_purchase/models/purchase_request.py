@@ -420,7 +420,7 @@ class PurchaseRequest(models.Model):
                     except Exception:
                         stock_cache[key] = 0.0
 
-                line.stock_qty = stock_cache[key]
+                line.stock_augges = stock_cache[key]
         return {
             'type': 'ir.actions.client',
             'tag': 'reload',

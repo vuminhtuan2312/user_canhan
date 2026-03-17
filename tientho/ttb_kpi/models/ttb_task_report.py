@@ -32,7 +32,7 @@ class TtbTaskReport(models.Model):
 
     name = fields.Char(string='Mã đánh giá', required=True, readonly=True, default='Mới', copy=False)
     date = fields.Datetime(string='Ngày đánh giá', required=False, readonly=False, copy=False)
-    reviewer_id = fields.Many2one(string='Người đánh giá', comodel_name='res.users', required=False, readonly=True, copy=False)
+    reviewer_id = fields.Many2one(string='Người đánh giá', comodel_name='res.users', required=False, readonly=True, copy=False, tracking=True)
     reviewer_job_id = fields.Many2one(string='Chức vụ người đánh giá', comodel_name='hr.job', compute='_compute_reviewer_job_id', store=True, tracking=True)
     group = fields.Selection(string='Nhóm đánh giá', selection=[('region_manager', 'Quản lý vùng'), ('quality_control', 'Kiểm soát chất lượng'), ('cross_dot_area_manager', 'Giám đốc vùng chấm chéo'),('branch_mannager', 'Quản lý cơ sở'), ('cs', 'Trải nghiệm khách hàng'), ('manager', 'Quản lý trực tiếp')], default='manager', required=True, tracking=True)
     kpi_type_id = fields.Many2one(string='Loại KPI', comodel_name='ttb.kpi.type', required=True)
@@ -137,7 +137,7 @@ class TtbTaskReport(models.Model):
     upper_level_process = fields.Boolean(string='Cấp trên xử lý', default=False, tracking=True)
     upper_response_note = fields.Text(string="Kết quả chốt", tracking=True)
     upper_response_done = fields.Boolean(string="Cấp trên phản hồi kết quả", default=False, tracking=True)
-    qa_user_id = fields.Many2one('res.users', string='Người chấm chéo')
+    qa_user_id = fields.Many2one('res.users', string='Người chấm chéo', tracking=True)
     qa_user_job_id = fields.Many2one(string='Chức vụ người chấm chéo', comodel_name='hr.job', compute='_compute_reviewer_job_id', store=True, tracking=True)
     qa_date = fields.Datetime(string='Ngày chấm chéo')
     qc_start_time = fields.Datetime(string="Thời gian bắt đầu chấm (QC)")
@@ -167,23 +167,36 @@ class TtbTaskReport(models.Model):
     qc_old_score = fields.Float(string="Điểm QC cũ")
     total_score = fields.Float(string="Điểm QA/QC")
     form_url = fields.Char(compute="_compute_form_url")
-    state_qa = fields.Selection([
-        ('draft', 'Draft'),
-        ('evaluating', 'Đang chấm'),
-        ('done', 'Hoàn tất')
-    ], default='draft')
+    user_confirm_qa = fields.Many2one(string='Người xác nhận QA', comodel_name='res.users', tracking=True)
+    user_confirm_qc = fields.Many2one(string='Người xác nhận QC', comodel_name='res.users', tracking=True)
+    user_recheck_qa = fields.Many2one(string='Người bấm chấm lại QA', comodel_name='res.users', tracking=True)
+    user_recheck_qc = fields.Many2one(string='Người bấm chấm lại QC', comodel_name='res.users', tracking=True)
+    user_confirm_mismatch = fields.Many2one(string='Người bấm nút xác nhận tiêu chí lệch', comodel_name='res.users', tracking=True)
+    user_confirm_result_qa = fields.Many2one(string='Người bấm nút chọn kết quả QA tiêu chí lệch', comodel_name='res.users', tracking=True)
+    user_confirm_result_qc = fields.Many2one(string='Người bấm nút chọn kết quả QC tiêu chí lệch', comodel_name='res.users', tracking=True)
 
-    state_qc = fields.Selection([
-        ('draft', 'Draft'),
-        ('evaluating', 'Đang chấm'),
-        ('done', 'Hoàn tất')
-    ], default='draft')
+    is_qaqc_manager = fields.Boolean(compute="_compute_is_qaqc_manager", store=False)
+    is_user_ids = fields.Boolean(compute="_compute_is_user_ids", store=False)
+    history_ids = fields.One2many('ttb.task.report.line.history', 'report_id', string="Lịch sử QA/QC")
 
-    is_done = fields.Boolean(compute='_compute_is_done')
-
-    def _compute_is_done(self):
+    def _compute_is_user_ids(self):
+        current_user = self.env.user
         for rec in self:
-            rec.is_done = rec.state_qa == 'done' and rec.state_qc == 'done'
+            rec.is_user_ids = current_user in rec.user_ids
+
+    def _compute_is_qaqc_manager(self):
+        groups = [
+            'ttb_kpi.group_ttb_kpi_tn_qa_qc',
+            'ttb_kpi.group_ttb_kpi_tn_cskh',
+            'ttb_kpi.group_ttb_kpi_admin_qa_qc',
+            'ttb_kpi.group_ttb_kpi_tnkh_manager',
+            'ttb_kpi.group_ttb_kpi_asm',
+            'ttb_kpi.group_ttb_kpi_warehouse_director',
+            'ttb_kpi.group_ttb_kpi_warehouse_manager'
+        ]
+        has_group = any(self.env.user.has_group(g) for g in groups)
+        for rec in self:
+            rec.is_qaqc_manager = has_group
 
     def _compute_form_url(self):
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
@@ -234,14 +247,12 @@ class TtbTaskReport(models.Model):
                     'state': 'reviewing',
                     'reviewer_id': self.env.user.id,
                     'qc_start_time': fields.Datetime.now(),
-                    'start_time': fields.Datetime.now(),
-                    'state_qc': 'evaluating'
+                    'start_time': fields.Datetime.now()
                 })
             else:
                 rec.write({
                     'reviewer_id': self.env.user.id,
-                    'qc_start_time': fields.Datetime.now(),
-                    'state_qc': 'evaluating'
+                    'qc_start_time': fields.Datetime.now()
                 })
 
     def action_start_qa(self):
@@ -289,13 +300,11 @@ class TtbTaskReport(models.Model):
                     'qa_user_id': self.env.user.id,
                     'qa_start_time': fields.Datetime.now(),
                     'start_time': fields.Datetime.now(),
-                    'state_qa': 'evaluating'
                 })
             else:
                 rec.write({
                     'qa_user_id': self.env.user.id,
                     'qa_start_time': fields.Datetime.now(),
-                    'state_qa': 'evaluating'
                 })
 
     def _get_mismatch_ratio(self):
@@ -326,6 +335,7 @@ class TtbTaskReport(models.Model):
 
     def action_confirm_qc(self):
         self.ensure_one()
+        user = self.env.user.id
 
         for line in self.line_ids:
             if line.x_pass == True and not line.image_ids:
@@ -361,7 +371,9 @@ class TtbTaskReport(models.Model):
 
         if self.state == 'reviewing':
             vals['state'] = 'done_qc'
-            vals['state_qc'] = 'done'
+            vals['user_confirm_qc'] = user
+            vals['qc_score'] = self._calc_qc_score()
+            vals['total_score'] = self._calc_total_score()
             self.write(vals)
             return
         if self.state == 'done_qa':
@@ -369,14 +381,16 @@ class TtbTaskReport(models.Model):
             if M <= 0.1:
                 vals['state'] = 'done'
                 vals['done_time'] = now
-                vals['state_qc'] = 'done'
+                vals['user_confirm_qc'] = user
+                vals['qc_score'] = self._calc_qc_score()
+                vals['total_score'] = self._calc_total_score()
                 self.write(vals)
             else:
                 vals['state'] = 'waiting'
-                vals['state_qc'] = 'done'
+                vals['user_confirm_qc'] = user
                 self.write(vals)
                 self._generate_mismatch_lines()
-                self._compute_old_scores()
+                self._compute_scores(save_old=True)
                 if self.reviewer_id and self.reviewer_id.partner_id:
                     self.message_notify(
                         subject="Phiếu có tiêu chí lệch",
@@ -388,16 +402,17 @@ class TtbTaskReport(models.Model):
                     )
                     return {
                         'type': 'ir.actions.client',
-                        'tag': 'display_notification',
+                        'tag': 'reload_with_notification',
                         'params': {
                             'type': 'warning',
-                            'sticky': True,
-                            'message': 'Kết quả QC và QA lệch trên 10%. Phiếu đã chuyển sang Chờ duyệt. Vui lòng load lại trang để cập nhật trạng thái mới nhất',
+                            'message': 'Kết quả QC và QA lệch trên 10%. Phiếu đã chuyển sang Chờ duyệt.',
+                            'delay': 3000,
                         }
                     }
 
     def action_confirm_qa(self):
         self.ensure_one()
+        user = self.env.user.id
 
         for line in self.line_id_cross_dot:
             if line.x_pass == True and not line.image_ids:
@@ -409,17 +424,17 @@ class TtbTaskReport(models.Model):
                 if not line.note:
                     raise UserError('Tiêu chí không đạt bắt buộc có ghi chú.')
 
-                check_line_id_cross_dot = line.filtered_domain([('fail', '=', False), ('x_pass', '=', False)])
-                if check_line_id_cross_dot:
-                    return {
-                        'type': 'ir.actions.client',
-                        'tag': 'display_notification',
-                        'params': {
-                            'type': 'danger',
-                            'sticky': True,
-                            'message': "Cần đánh giá tất cả các tiêu chí trước khi hoàn thành",
-                        }
+            check_line_id_cross_dot = line.filtered_domain([('fail', '=', False), ('x_pass', '=', False)])
+            if check_line_id_cross_dot:
+                return {
+                    'type': 'ir.actions.client',
+                    'tag': 'display_notification',
+                    'params': {
+                        'type': 'danger',
+                        'sticky': True,
+                        'message': "Cần đánh giá tất cả các tiêu chí trước khi hoàn thành",
                     }
+                }
 
         now = fields.Datetime.now()
 
@@ -432,7 +447,9 @@ class TtbTaskReport(models.Model):
 
         if self.state == 'reviewing':
             vals['state'] = 'done_qa'
-            vals['state_qa'] = 'done'
+            vals['user_confirm_qa'] = user
+            vals['qa_score'] = self._calc_qa_score()
+            vals['total_score'] = self._calc_total_score()
             self.write(vals)
             return
         if self.state == 'done_qc':
@@ -440,14 +457,16 @@ class TtbTaskReport(models.Model):
             if M <= 0.1:
                 vals['state'] = 'done'
                 vals['done_time'] = now
-                vals['state_qa'] = 'done'
+                vals['user_confirm_qa'] = user
+                vals['qa_score'] = self._calc_qa_score()
+                vals['total_score'] = self._calc_total_score()
                 self.write(vals)
             else:
                 vals['state'] = 'waiting'
-                vals['state_qa'] = 'done'
+                vals['user_confirm_qa'] = user
                 self.write(vals)
                 self._generate_mismatch_lines()
-                self._compute_old_scores()
+                self._compute_scores(save_old=True)
                 if self.reviewer_id and self.reviewer_id.partner_id:
                     self.message_notify(
                         subject="Phiếu có tiêu chí lệch",
@@ -574,7 +593,7 @@ class TtbTaskReport(models.Model):
 
                 mismatch_vals.append((0, 0, {
                     'score_type': 'qa',
-                    'source_line_id': qa_line.id,
+                    'source_line_cross_id': qa_line.id,
                     'template_line_id': qa_line.template_line_id.id,
                     'x_pass': qa_line.x_pass,
                     'fail': qa_line.fail,
@@ -597,10 +616,13 @@ class TtbTaskReport(models.Model):
 
             if len(selected) != 1:
                 raise UserError("Mỗi cặp tiêu chí lệch phải chọn đúng 1 tiêu chí.")
+            if not selected.reason_selection and not self.env.context.get('skip_reason'):
+                raise UserError("Bạn phải nhập lý do chọn tiêu chí lệch.")
 
         for line in self.mismatch_ids.filtered(lambda l: l.selected):
             if line.score_type == 'qc':
                 if line.source_line_id:
+                    self._save_old_result(line.source_line_id, 'qc')
                     line.source_line_id.write({
                         'x_pass': line.x_pass,
                         'fail': line.fail,
@@ -619,6 +641,7 @@ class TtbTaskReport(models.Model):
 
             if line.score_type == 'qa':
                 if line.source_line_cross_id:
+                    self._save_old_result(line.source_line_cross_id, 'qa')
                     line.source_line_cross_id.write({
                         'x_pass': line.x_pass,
                         'fail': line.fail,
@@ -637,9 +660,9 @@ class TtbTaskReport(models.Model):
         self.write({
             'state': 'done',
             'done_time': fields.Datetime.now(),
-            'state_qa_qc': 'done'
+            'user_confirm_mismatch': self.env.user.id
         })
-        self._compute_final_scores()
+        self._compute_scores()
 
     def action_cancel(self):
         self.write({
@@ -675,61 +698,115 @@ class TtbTaskReport(models.Model):
 
             for line in mismatch_lines:
 
-                qc_line = rec.line_ids.filtered(
-                    lambda l: l.template_line_id == line.template_line_id
-                )
+                if choice == 'qc':
+                    qc_line = rec.line_ids.filtered(
+                        lambda l: l.template_line_id == line.template_line_id
+                    )
 
-                if qc_line:
-                    qc_line.write({
-                        'x_pass': line.x_pass,
-                        'fail': line.fail,
-                        'note': line.note,
-                        'image_ids': [(6, 0, line.image_ids.ids)]
+                    if qc_line:
+                        rec._save_old_result(qc_line, 'qc')
+
+                        qc_line.write({
+                            'x_pass': line.x_pass,
+                            'fail': line.fail,
+                            'note': line.note,
+                            'image_ids': [(6, 0, line.image_ids.ids)]
+                        })
+                    self.write({
+                        'user_confirm_result_qc': self.env.user.id
                     })
-                qa_line = rec.line_id_cross_dot.filtered(
-                    lambda l: l.template_line_id == line.template_line_id
-                )
 
-                if qa_line:
-                    qa_line.write({
-                        'x_pass': line.x_pass,
-                        'fail': line.fail,
-                        'note': line.note,
-                        'image_ids': [(6, 0, line.image_ids.ids)]
+                elif choice == 'qa':
+                    qa_line = rec.line_id_cross_dot.filtered(
+                        lambda l: l.template_line_id == line.template_line_id
+                    )
+
+                    if qa_line:
+                        rec._save_old_result(qa_line, 'qa')
+
+                        qa_line.write({
+                            'x_pass': line.x_pass,
+                            'fail': line.fail,
+                            'note': line.note,
+                            'image_ids': [(6, 0, line.image_ids.ids)]
+                        })
+                    self.write({
+                        'user_confirm_result_qa': self.env.user.id
                     })
         self.write({
             'state': 'done',
             'done_time': fields.Datetime.now(),
-            'state_qa_qc': 'done'
         })
-        self._compute_final_scores()
+        self._compute_scores()
 
     def action_choose_qc(self):
         self.ensure_one()
         self.mismatch_ids.filtered(lambda l: l.score_type == 'qc').write({'selected': True})
 
-        self.action_confirm_mismatch()
+        self.with_context(skip_reason=True).action_confirm_mismatch()
+        self.write({
+            'user_confirm_result_qc': self.env.user.id
+        })
 
     def action_choose_qa(self):
         self.ensure_one()
 
         self.mismatch_ids.filtered(lambda l: l.score_type == 'qa').write({'selected': True})
-        self.action_confirm_mismatch()
+        self.with_context(skip_reason=True).action_confirm_mismatch()
+        self.write({
+            'user_confirm_result_qa': self.env.user.id
+        })
 
-    def _calculate_score(self, lines):
-        total = len(lines)
+    def _calc_qa_score(self):
+        self.ensure_one()
+
+        total = len(self.line_id_cross_dot)
         if not total:
             return 0
-        passed = len(lines.filtered(lambda l: l.x_pass))
-        return (passed / total)
 
-    def _compute_old_scores(self):
+        passed = len(self.line_id_cross_dot.filtered(lambda l: l.x_pass))
+
+        return passed / total
+
+    def _calc_qc_score(self):
+        self.ensure_one()
+
+        total = len(self.line_ids)
+        if not total:
+            return 0
+
+        passed = len(self.line_ids.filtered(lambda l: l.x_pass))
+
+        return passed / total
+
+    def _calc_total_score(self):
         for rec in self:
-            qa_lines = rec.line_id_cross_dot
-            qc_lines = rec.line_ids
 
-            rec.qa_old_score = rec._calculate_score(qa_lines)
-            rec.qc_old_score = rec._calculate_score(qc_lines)
+            qa_score = rec.qa_score
+            qc_score = rec.qc_score
+
+            return (qa_score + qc_score) / 2
+
+    def _compute_scores(self, save_old=False):
+
+        for rec in self:
+
+            qa_score = rec._calc_qa_score()
+            qc_score = rec._calc_qc_score()
+
+            vals = {
+                'qa_score': qa_score,
+                'qc_score': qc_score,
+                'total_score': (qa_score + qc_score) / 2
+            }
+
+            if save_old and rec.qa_old_score == 0 and rec.qc_old_score == 0:
+                vals.update({
+                    'qa_old_score': qa_score,
+                    'qc_old_score': qc_score
+                })
+
+            rec.write(vals)
 
     def _compute_final_scores(self):
         for rec in self:
@@ -742,6 +819,25 @@ class TtbTaskReport(models.Model):
             rec.qa_score = qa_score
             rec.qc_score = qc_score
             rec.total_score = (qa_score + qc_score) / 2
+
+    def _save_old_result(self, lines, score_type):
+        for line in lines:
+            if not (line.x_pass or line.fail or line.note or line.image_ids):
+                return
+
+            self.env['ttb.task.report.line.history'].create({
+                'report_id': self.id,
+                'cross_report_id': self.id,
+                'template_line_id': line.template_line_id.id,
+                'score_type': score_type,
+                'x_pass': line.x_pass,
+                'fail': line.fail,
+                'note': line.note,
+                'image_ids': [(6, 0, line.image_ids.ids)],
+                'changed_by': self.env.user.id,
+                'changed_time': fields.Datetime.now()
+            })
+
     def _compute_can_edit_cs_agreement(self):
         now = fields.Datetime.now()
         for rec in self:
@@ -1219,7 +1315,8 @@ class TtbTaskReport(models.Model):
                         'ttb_kpi.group_ttb_kpi_warehouse_manager',
                         'ttb_kpi.group_ttb_kpi_warehouse_director',
                         'ttb_kpi.group_ttb_kpi_asm',
-                        'ttb_kpi.group_ttb_kpi_vhkd_director'
+                        'ttb_kpi.group_ttb_kpi_vhkd_director',
+                        'ttb_kpi.group_ttb_kpi_specialist_qa_qc'
                     ]
                 )
         ):
@@ -1341,7 +1438,8 @@ class TtbTaskReport(models.Model):
                         'ttb_kpi.group_ttb_kpi_warehouse_manager',
                         'ttb_kpi.group_ttb_kpi_warehouse_director',
                         'ttb_kpi.group_ttb_kpi_asm',
-                        'ttb_kpi.group_ttb_kpi_vhkd_director'
+                        'ttb_kpi.group_ttb_kpi_vhkd_director',
+                        'ttb_kpi.group_ttb_kpi_specialist_qa_qc'
                     ]
                 )
         ):

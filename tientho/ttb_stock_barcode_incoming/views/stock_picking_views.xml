@@ -247,17 +247,6 @@
         <field name="search_view_id" ref="inventory_result_search_view"/>
     </record>
 
-    <record id="view_product_template_form_require_scan" model="ir.ui.view">
-        <field name="name">product.template.form.require.scan</field>
-        <field name="model">product.template</field>
-        <field name="inherit_id" ref="product.product_template_only_form_view"/>
-        <field name="arch" type="xml">
-             <xpath expr="//field[@name='barcode_k']" position="after">
-                <field name="require_scan"/>
-            </xpath>
-        </field>
-    </record>
-
     <record id="view_picking_inventory_form_full" model="ir.ui.view">
         <field name="name">stock.picking.inventory.form.full</field>
         <field name="model">stock.picking</field>
@@ -315,6 +304,7 @@
                             <field name="shelf_location" string="Quầy/Kệ"/>
                             <field name="mch_category_id"/>
                             <field name="period_inventory_id"/>
+                            <field name="career_inventory"/>
                         </group>
                         <group>
                             <field name="scheduled_date"/>
@@ -339,17 +329,23 @@
                                     <field name="ttb_default_code" optional="hide"/>
                                     <field name="product_id"/>
                                     <field name="quantity" string="Số lượng kiểm"/>
+                                    <field name="augges_qty_before_scan" string="Số tồn Augges trước khi quét" optional="hide"/>
                                     <field name="stock_qty" string="Số lượng tồn"/>
                                     <field name="diff_qty" string="Lệch tồn augges"/>
                                     <field name="product_uom"/>
+                                    <button name="action_confirm_line"
+                                        type="object"
+                                        string="Xác nhận dòng"
+                                        class="btn-primary"
+                                        attrs="{'invisible':[('line_state','=','confirmed')]}"/>
                                 </list>
                             </field>
                         </page>
                         <page string="Thông tin bổ sung">
                             <group>
                                 <group string="Thông tin vận chuyển">
-                                    <field name="id_augges" string="ID augges nhập"/>
-                                    <field name="sp_augges" string="SP augges nhập"/>
+<!--                                    <field name="id_augges" string="ID augges nhập"/>-->
+<!--                                    <field name="sp_augges" string="SP augges nhập"/>-->
                                     <field name="id_augges_2" invisible="not id_augges_2" string="ID augges xuất"/>
                                     <field name="sp_augges_2" invisible="not sp_augges_2" string="SP augges xuất"/>
                                 </group>

@@ -1,6 +1,8 @@
 from datetime import timedelta
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+from torch.optim.optimizer import required
+
 
 class TtbTaskReportLine(models.Model):
     _name = 'ttb.task.report.line'
@@ -23,14 +25,24 @@ class TtbTaskReportLine(models.Model):
     image_ids = fields.Many2many(string="Hình ảnh", comodel_name='ir.attachment')
     company_id = fields.Many2one(comodel_name='res.company', string='Công ty', index=True, default=lambda self: self.env.company)
     state = fields.Selection(string='Trạng thái', related='report_id.state', store=True)
+    state_cross = fields.Selection(string='Trạng thái chéo', related='report_cross_id.state', store=True)
     group = fields.Selection(string='Nhóm đánh giá', related='report_id.group', store=True)
     date = fields.Datetime(string='Ngày đánh giá', related='report_id.date', store=True)
     reviewer_id = fields.Many2one(string='Người đánh giá', related='report_id.reviewer_id', store=True)
     kpi_type_id = fields.Many2one(string='Loại KPI', related='report_id.kpi_type_id', store=True)
     user_job_id = fields.Many2one(string='Chức vụ người được đánh giá', related='report_id.user_job_id', store=True)
     user_branch_id = fields.Many2one(string='Cơ sở được đánh giá', related='report_id.user_branch_id', store=True)
+    user_branch_cross_id = fields.Many2one(string='Cơ sở được đánh giá', related='report_cross_id.user_branch_id', store=True)
+    qa_user_id_cross = fields.Many2one(string="Người chấm chéo", related='report_cross_id.qa_user_id', store=True)
+    qa_user_id = fields.Many2one(string="Người chấm chéo", related='report_id.qa_user_id', store=True)
+    qa_done_time = fields.Datetime(string="Hoàn thành QA", related='report_id.qa_done_time',store=True)
+    qa_done_time_cross = fields.Datetime(string="Hoàn thành QA (chấm chéo)", related='report_cross_id.qa_done_time',store=True)
+    qc_done_time = fields.Datetime(string="Hoàn thành QC", related='report_id.qc_done_time',store=True)
+    qc_done_time_cross = fields.Datetime(string="Hoàn thành QC (chấm chéo)", related='report_cross_id.qc_done_time',store=True)
     area_id = fields.Many2one(string='Khu vực', related='report_id.area_id', store=True)
+    area_id_cross = fields.Many2one(string='Khu vực chéo', related='report_cross_id.area_id',store=True)
     categ_id = fields.Many2one(string='Quầy', related='report_id.categ_id', store=True)
+    categ_id_cross = fields.Many2one(string='Quầy chéo', related='report_cross_id.categ_id',store=True)
     user_id = fields.Many2one(string='Người được đánh giá', related='report_id.user_id', store=True)
     user_ids = fields.Many2many(string='Nhóm được đánh giá', related='report_id.user_ids')
     solution_plan = fields.Char(string='Phương án xử lý', tracking=True, required=True)
@@ -55,6 +67,38 @@ class TtbTaskReportLine(models.Model):
     rate_cluster = fields.Float(string='Tỉ trọng của cụm')
     criteria = fields.Char(string='Tiêu chí')
     note = fields.Text(string='Ghi chú')
+
+    can_edit_report_qc = fields.Boolean(compute='_compute_can_edit_report_qc', store=False)
+    can_edit_report_qa = fields.Boolean(compute='_compute_can_edit_report_qa', store=False)
+
+    def _compute_can_edit_report_qc(self):
+        user = self.env.user
+        groups = ['ttb_kpi.group_ttb_kpi_tn_qa_qc', 'ttb_kpi.group_ttb_kpi_tn_cskh']
+        has_group = any(user.has_group(g) for g in groups)
+
+        partial_edit_qc = user.has_group('ttb_kpi.group_ttb_kpi_specialist_qa_qc')
+        for rec in self:
+            if has_group:
+                rec.can_edit_report_qc = True
+            elif partial_edit_qc and rec.state in ['done_qa', 'reviewing']:
+                rec.can_edit_report_qc = True
+            else:
+                rec.can_edit_report_qc = False
+
+    def _compute_can_edit_report_qa(self):
+        user = self.env.user
+        groups = ['ttb_kpi.group_ttb_kpi_tn_qa_qc', 'ttb_kpi.group_ttb_kpi_tn_cskh']
+        has_group = any(user.has_group(g) for g in groups)
+
+        partial_edit_qa = user.has_group('ttb_kpi.group_ttb_kpi_specialist_qa_qc')
+        for rec in self:
+            if has_group:
+                rec.can_edit_report_qa = True
+            elif partial_edit_qa and rec.state_cross in ['done_qc', 'reviewing']:
+                rec.can_edit_report_qa = True
+            else:
+                rec.can_edit_report_qa = False
+
     @api.depends('kpi_type_id.code')
     def _compute_show_approve_solution(self):
         for rec in self:
@@ -190,13 +234,15 @@ class TtbTaskReportLine(models.Model):
             old_data[line.id] = {
                 'x_pass': line.x_pass,
                 'fail': line.fail,
-                'image_ids': set(line.image_ids.ids)
+                'image_ids': set(line.image_ids.ids),
+                'note': line.note
             }
         res = super().write(vals)
         for line in self:
             report = line.report_id
+            report_cross = line.report_cross_id
 
-            if not report:
+            if not report and not report_cross:
                 continue
 
             messages = []
@@ -212,6 +258,11 @@ class TtbTaskReportLine(models.Model):
                         messages.append("- Kết quả: Đạt")
                     elif new_fail:
                         messages.append("- Kết quả: Không đạt")
+            if 'note' in vals:
+                old_note = old_data[line.id]['note']
+                new_note = line.note
+                if old_note != new_note:
+                    messages.append(f"- Ghi chú: {new_note}")
 
             if 'image_ids' in vals:
                 old_imgs = old_data[line.id]['image_ids']
@@ -226,8 +277,11 @@ class TtbTaskReportLine(models.Model):
                     messages.append(f"- Đã xóa ảnh")
 
             if messages:
-                body = (f"{line.template_line_id.name}" + "".join(messages))
-                report.message_post(body=body)
+                body = f"{line.template_line_id.name}\n" + "\n".join(messages)
+                if report:
+                    report.message_post(body=body)
+                if report_cross:
+                    report_cross.message_post(body=body)
 
             if line.kpi_type_id.code == 'CSKH' and line.group == 'cs':
                 if any(field in vals for field in ['x_pass', 'fail']):
@@ -263,36 +317,41 @@ class TtbTaskReportLine(models.Model):
     def button_fail(self):
         if self.state == 'done':
             return
-        if self.kpi_type.code == 'CSKH':
-            self.fail = not self.fail
-            self._onchange_fail()
+        self.fail = not self.fail
+        self._onchange_fail()
         if self.kpi_type.code != 'CSKH':
-            return {
+            if self.kpi_type.code != 'CSKH':
+                if self.group in ['manager', 'branch_mannager']:
+                    view_xml = 'ttb_kpi.image_ttb_task_report_line_view_form'
+                else:
+                    view_xml = 'ttb_kpi.image_ttb_task_report_line_quality_control_view_form'
+
+                return {
                     'type': 'ir.actions.act_window',
                     'name': 'Hình ảnh',
                     'res_model': 'ttb.task.report.line',
                     'view_mode': 'form',
-                    'view_id': self.env.ref('ttb_kpi.image_ttb_task_report_line_view_form').id,
+                    'view_id': self.env.ref(view_xml).id,
                     'res_id': self.id,
                     'target': 'new',
-                    }
+                }
 
     def button_fail_form(self):
-        # """
-        # Hành động này được gọi từ nút "Xác nhận" trên form popup.
-        # Nó sẽ thay đổi trạng thái và đóng popup.
-        # """
-        # self.ensure_one()
-        # # Thiện copy điều kiện hiển thị trường phương án xử lý vào lệnh if require trường này
-        # # if not self.report_cross_id:
-        # if self.kpi_type_id.code in ['KVC', 'VM', 'VS'] or self.kpi_type_id.is_checklist or self.kpi_type_id.is_checklist_restaurant:
-        #     # Thêm kiểm tra bắt buộc ở đây để chắc chắn
-        #     if not self.solution_plan:
-        #         raise UserError("Bạn phải cung cấp phương án.")
-        #     if not self.urgency_level:
-        #         raise UserError("Bạn phải cung cấp thời gian xử lý ")
-        #
-        # # Thay đổi trạng thái
+        """
+        Hành động này được gọi từ nút "Xác nhận" trên form popup.
+        Nó sẽ thay đổi trạng thái và đóng popup.
+        """
+        self.ensure_one()
+        # Thiện copy điều kiện hiển thị trường phương án xử lý vào lệnh if require trường này
+        # if not self.report_cross_id:
+        if self.kpi_type_id.code in ['KVC', 'VM', 'VS'] or self.kpi_type_id.is_checklist or self.kpi_type_id.is_checklist_restaurant:
+            # Thêm kiểm tra bắt buộc ở đây để chắc chắn
+            if not self.solution_plan:
+                raise UserError("Bạn phải cung cấp phương án.")
+            if not self.urgency_level:
+                raise UserError("Bạn phải cung cấp thời gian xử lý ")
+
+        # Thay đổi trạng thái
         self.fail = not self.fail  # Giả định là luôn set thành True, không phải đảo ngược
         self._onchange_fail()
         # <<< THAY ĐỔI QUAN TRỌNG: Trả về action để đóng popup

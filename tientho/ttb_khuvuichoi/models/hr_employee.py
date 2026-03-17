@@ -4,6 +4,15 @@ from odoo import models, fields, api
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
+    ttb_area_type_ids = fields.Many2many(
+        comodel_name='ttb.area.type',
+        relation='hr_employee_ttb_area_type_rel',
+        column1='employee_id',
+        column2='area_type_id',
+        string='Loại khu vực',
+        help='Admin cấu hình: các loại khu vực nhân viên/quản lý được phép xem và làm việc'
+    )
+
     ttb_job_category = fields.Selection(
         selection=[
             ('playground', 'Khu vui chơi'),

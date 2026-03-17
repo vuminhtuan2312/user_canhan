@@ -1,22 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data>
+        <!-- Quản lý/Giám đốc: chỉ thấy phiếu phân công có Loại khu vực trùng với Loại khu vực của user -->
         <record id="rule_ttb_shift_assignment_branch" model="ir.rule">
-            <field name="name">Phiếu phân công: theo cơ sở của user</field>
+            <field name="name">Phiếu phân công: theo cơ sở và loại khu vực của user</field>
             <field name="model_id" ref="model_ttb_shift_assignment"/>
-            <field name="domain_force">['|', ('branch_id', 'in', user.ttb_visible_branch_ids.ids), ('line_ids.employee_ids', 'in', [user.employee_id.id] if user.employee_id else [0])]</field>
+            <field name="domain_force">['|', ('line_ids.employee_ids', 'in', [user.employee_id.id] if user.employee_id else [0]), '&amp;', ('branch_id', 'in', user.ttb_visible_branch_ids.ids), ('area_type', 'in', (user.employee_id.ttb_area_type_ids.mapped('code') if user.employee_id and user.employee_id.ttb_area_type_ids else ['playground', 'retail', 'warehouse', 'other']))]</field>
         </record>
 
+        <!-- Quản lý/Giám đốc: chỉ thấy phiếu hậu kiểm có Loại khu vực trùng với Loại khu vực của user -->
         <record id="rule_ttb_post_audit_branch" model="ir.rule">
-            <field name="name">Phiếu hậu kiểm: theo cơ sở hoặc nhân viên trong chi tiết</field>
+            <field name="name">Phiếu hậu kiểm: theo cơ sở và loại khu vực của user</field>
             <field name="model_id" ref="model_ttb_post_audit"/>
-            <field name="domain_force">['|', ('branch_id', 'in', user.ttb_visible_branch_ids.ids), ('line_ids.employee_ids', 'in', [user.employee_id.id] if user.employee_id else [0])]</field>
+            <field name="domain_force">['|', ('line_ids.employee_ids', 'in', [user.employee_id.id] if user.employee_id else [0]), '&amp;', ('branch_id', 'in', user.ttb_visible_branch_ids.ids), ('area_type', 'in', (user.employee_id.ttb_area_type_ids.mapped('code') if user.employee_id and user.employee_id.ttb_area_type_ids else ['playground', 'retail', 'warehouse', 'other']))]</field>
         </record>
 
+        <!-- Tổng quan / Công việc của tôi / Tất cả công việc: chỉ hiển thị công việc có Loại khu vực trùng với Loại khu vực của user -->
         <record id="rule_ttb_operational_task_branch" model="ir.rule">
-            <field name="name">Công việc vận hành: theo cơ sở của user</field>
+            <field name="name">Công việc vận hành: theo cơ sở và loại khu vực của user</field>
             <field name="model_id" ref="model_ttb_operational_task"/>
-            <field name="domain_force">[('branch_id', 'in', user.employee_id.ttb_branch_ids.ids)]</field>
+            <field name="domain_force">['&amp;', ('branch_id', 'in', (user.employee_id.ttb_branch_ids.ids if user.employee_id else [])), ('area_type', 'in', (user.employee_id.ttb_area_type_ids.mapped('code') if user.employee_id and user.employee_id.ttb_area_type_ids else ['playground', 'retail', 'warehouse', 'other']))]</field>
         </record>
     </data>
 </odoo>

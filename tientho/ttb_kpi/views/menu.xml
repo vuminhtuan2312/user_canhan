@@ -163,6 +163,12 @@
         action="ttb_kpi.ttb_task_report_line_action"
         sequence="1"/>
     <menuitem
+        id="tttb_task_report_line_cross_menu"
+        name="Kết quả chấm chéo"
+        parent="ttb_kpi_report_menu"
+        action="ttb_kpi.ttb_task_report_line_cross_action"
+        sequence="99"/>
+    <menuitem
         id="ttb_task_report_line_check_list_menu"
         name="Kết quả chấm check list"
         parent="ttb_kpi_report_menu"

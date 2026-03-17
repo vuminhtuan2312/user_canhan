@@ -21,15 +21,15 @@
 <!--                </button>-->
             </div>
         </xpath>
-        <xpath expr="//div[hasclass('o_barcode_lines_header py-3 px-1 text-bg-800')]" position="before">
-            <!-- Hiển thị số lượng sản phẩm đã quét -->
-            <div class="o_ttb_scanned_count px-2 py-2 border-bottom d-flex justify-content-between align-items-center"
-                 t-if="state.view === 'barcodeLines'">
-                <span class="fw-bold">Đã quét:</span>
-                <span class="badge bg-white text-danger fs-5 border border-danger">
-                    <t t-esc="getTotalQuantity()"/> / <t t-esc="getMinProductToCheck()"/>
-                </span>
-            </div>
-        </xpath>
+<!--        <xpath expr="//div[hasclass('o_barcode_lines_header py-3 px-1 text-bg-800')]" position="before">-->
+<!--            &lt;!&ndash; Hiển thị số lượng sản phẩm đã quét &ndash;&gt;-->
+<!--            <div class="o_ttb_scanned_count px-2 py-2 border-bottom d-flex justify-content-between align-items-center"-->
+<!--                 t-if="state.view === 'barcodeLines'">-->
+<!--                <span class="fw-bold">Đã quét:</span>-->
+<!--                <span class="badge bg-white text-danger fs-5 border border-danger">-->
+<!--                    <t t-esc="getTotalQuantity()"/> / <t t-esc="getMinProductToCheck()"/>-->
+<!--                </span>-->
+<!--            </div>-->
+<!--        </xpath>-->
     </t>
 </templates>

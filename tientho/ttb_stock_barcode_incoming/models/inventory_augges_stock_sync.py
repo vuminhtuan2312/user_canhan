@@ -39,3 +39,7 @@ class InventoryAuggesStockSync(models.Model):
         string='Đã kiểm kê',
         default=False
     )
+    augges_sync_order = fields.Integer(
+        string="Augges Sync Order",
+        help="Lưu thứ tự đồng bộ gốc từ hệ thống Augges."
+    )

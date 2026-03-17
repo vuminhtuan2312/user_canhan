@@ -7,8 +7,9 @@
         <field name="model">ttb.pause.reason</field>
         <field name="arch" type="xml">
             <list editable="top">
-                <field name="code" width="30%"/>
-                <field name="name" width="70%"/>
+                <field name="code" width="25%"/>
+                <field name="name" width="50%"/>
+                <field name="is_cancel_reason" widget="boolean_toggle" string="Lý do để hủy"/>
             </list>
         </field>
     </record>

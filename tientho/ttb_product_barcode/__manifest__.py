@@ -10,7 +10,6 @@
     	'views/product_barcode_views.xml',
         'views/product_product_views.xml',
         'views/ttb_product_image_views.xml',
-        'views/scan_barcode_log_views.xml',
         'views/ketoan_query_views.xml',
         'security/ir.model.access.csv',
     ],

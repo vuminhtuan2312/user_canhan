@@ -7,14 +7,9 @@
             <field name="model">scan.barcode.log</field>
             <field name="arch" type="xml">
                 <list string="Barcode Scanned">
-                    <field name="create_uid" string="Người quét mã"/>
-                    <field name="create_date" string="Ngày quét mã"/>
-                    <field name="log_type"/>
                     <field name="barcode"/>
-                    <!-- <field name="is_found"/> -->
-                    <field name="product_id"/>
-                    <field name="res_id"/>
-                    <field name="model"/>
+                    <field name="is_found"/>
+                    <field name="message"/>
                 </list>
             </field>
         </record>
@@ -25,15 +20,9 @@
             <field name="arch" type="xml">
                 <form string="Barcode Scanned">
                     <group>
-                        <field name="create_uid" string="Người quét mã"/>
-                        <field name="create_date" string="Ngày quét mã"/>
-                        <field name="log_type"/>
                         <field name="barcode"/>
-                        <!-- <field name="is_found"/> -->
+                        <field name="is_found"/>
                         <field name="message"/>
-                        <field name="product_id"/>
-                        <field name="res_id"/>
-                        <field name="model"/>
                     </group>
                 </form>
             </field>

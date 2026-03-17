@@ -13,3 +13,6 @@ from . import period_inventory_branch
 from . import recreate_augges
 from . import inventory_augges_stock_sync
 from . import inventory_mch2_session
+from . import inventory_augges_stock_snapshot
+from . import res_config_settings
+from . import scan_barcode_log

@@ -9,6 +9,7 @@ class PurchaseOrderLine(models.Model):
 
     ttb_duplicated_ok = fields.Boolean(string='Trùng', compute='_compute_ttb_duplicated_ok')
     ttb_branch_id = fields.Many2one(comodel_name='ttb.branch', related='order_id.ttb_branch_id',store=True, string="Cơ sở")
+    stock_augges = fields.Float(string='Tồn kho augges')
     @api.depends('order_id.order_line', 'product_id')
     def _compute_ttb_duplicated_ok(self):
         for rec in self:
@@ -79,13 +80,14 @@ class PurchaseOrderLine(models.Model):
             rec.ttb_sale_price = rec.product_id.lst_price
 
     ttb_approval_line_id = fields.Many2one(string='Chi tiết tờ trình duyệt giá', comodel_name='ttb.purchase.approval.line', readonly=True, copy=False)
-
+    is_price_unit_imported = fields.Boolean(string='Được import có price_unit', default=False)
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if not vals.get('order_id') and self._context.get('default_order_id'):
                 vals['order_id'] = self._context.get('default_order_id')
-
+            if self.env.context.get('import_file') and vals.get('price_unit'):
+                vals['is_price_unit_imported'] = True
         # Lưu lại giá trị PO nhập
         manual_vals = []
         for vals in vals_list:
@@ -122,29 +124,8 @@ class PurchaseOrderLine(models.Model):
             if update:
                 rec.write(update)
 
-            if (rec.order_id and rec.order_id.ttb_type != 'imported_goods'
-                    and rec.product_id and rec.order_id.partner_id):
-                po_date = rec.order_id.date_order
-                partner_id = rec.order_id.partner_id.id
-                product_id = rec.product_id.id
-
-                fixed_disc = self._get_supplier_discount(partner_id, product_id, 'fixed', po_date)
-                monthly_disc = self._get_supplier_discount(partner_id, product_id, 'monthly', po_date)
-                product_disc = self._get_supplier_discount(partner_id, product_id, 'product', po_date)
-
-                ck_co_dinh = fixed_disc.discount_percentage if fixed_disc else 0.0
-                ck_thang = monthly_disc.discount_percentage if monthly_disc else 0.0
-                ck_san_pham = product_disc.discount_percentage if product_disc else 0.0
-
-                ck_update = {
-                    'ttb_ck_co_dinh': ck_co_dinh,
-                    'ttb_ck_thang': ck_thang,
-                    'ttb_ck_san_pham': ck_san_pham,
-                }
-                total_ck = ck_co_dinh + ck_thang + ck_san_pham
-                if total_ck > 0:
-                    ck_update['discount'] = total_ck
-                    ck_update['discount_type'] = 'percent'
+            ck_update = rec._get_supplier_discount_vals()
+            if ck_update:
                 rec.write(ck_update)
 
             if rec.product_id:
@@ -168,6 +149,46 @@ class PurchaseOrderLine(models.Model):
         if len(discounts) == 1:
             return discounts[0]
         return min(discounts, key=lambda d: abs((d.date_start - po_date).total_seconds()))
+
+    def _get_supplier_discount_vals(self):
+        self.ensure_one()
+        if not (self.order_id and self.order_id.ttb_type != 'imported_goods'
+                and self.product_id and self.order_id.partner_id):
+            return {}
+        po_date = self.order_id.date_order or fields.Datetime.now()
+        partner_id = self.order_id.partner_id.id
+        product_id = self.product_id.id
+
+        fixed_disc = self._get_supplier_discount(partner_id, product_id, 'fixed', po_date)
+        monthly_disc = self._get_supplier_discount(partner_id, product_id, 'monthly', po_date)
+        product_disc = self._get_supplier_discount(partner_id, product_id, 'product', po_date)
+
+        ck_co_dinh = fixed_disc.discount_percentage if fixed_disc else 0.0
+        ck_thang = monthly_disc.discount_percentage if monthly_disc else 0.0
+        ck_san_pham = product_disc.discount_percentage if product_disc else 0.0
+
+        vals = {
+            'ttb_ck_co_dinh': ck_co_dinh,
+            'ttb_ck_thang': ck_thang,
+            'ttb_ck_san_pham': ck_san_pham,
+        }
+        total_ck = ck_co_dinh + ck_thang + ck_san_pham
+        if total_ck > 0:
+            vals['discount'] = total_ck
+            vals['discount_type'] = 'percent'
+        return vals
+
+    @api.onchange('product_id')
+    def _onchange_product_id_supplier_discount(self):
+        for line in self:
+            if not line.product_id:
+                line.ttb_ck_co_dinh = 0.0
+                line.ttb_ck_thang = 0.0
+                line.ttb_ck_san_pham = 0.0
+                continue
+            ck_vals = line._get_supplier_discount_vals()
+            for key, value in ck_vals.items():
+                setattr(line, key, value)
 
     ttb_stock_qty = fields.Float(string='Tồn kho', compute='_compute_ttb_sale_stock_qty', store=True)
     ttb_sale_30_qty = fields.Float(string='SL bán 30 ngày', compute='_compute_ttb_sale_stock_qty', store=True)
@@ -301,10 +322,43 @@ class PurchaseOrderLine(models.Model):
                 rec.purchase_price = rec.price_unit_cn * rec.order_id.exchange_rate if rec.price_unit_cn and rec.order_id.exchange_rate else 0
 
     @api.depends('product_qty', 'product_uom', 'company_id', 'order_id.partner_id', 'cbm', 'order_id.cost_other_total', 'order_id.request_type',
-                 'order_id.cbm_total', 'purchase_price', 'product_per_case','order_id.cost_inland_china', 'order_id.cost_international_shipping')
+                 'order_id.cbm_total', 'purchase_price', 'product_per_case','order_id.cost_inland_china', 'order_id.cost_international_shipping',
+                 'ttb_ck_co_dinh', 'ttb_ck_thang', 'ttb_ck_san_pham')
     def _compute_price_unit_and_date_planned_and_name(self):
         for line in self:
             if line.order_id.ttb_type != 'imported_goods':
+                # Ghi đè lại price_unit nếu là hàng nhập khẩu để tính giá theo công thức riêng
+                now = fields.Datetime.now()
+                # 1. Supplierinfo
+                supplier = self.env['product.supplierinfo'].search([
+                    ('partner_id', '=', line.order_id.partner_id.id),
+                    ('product_tmpl_id', '=', line.product_id.product_tmpl_id.id),
+                    '|', ('date_start', '=', False), ('date_start', '<=', now),
+                    '|', ('date_end', '=', False), ('date_end', '>=', now),
+                ], order='date_start desc', limit=1)
+
+
+
+                # 2. PO gần nhất
+                pol = self.env['purchase.order.line'].search([
+                    ('order_id.partner_id', '=', line.order_id.partner_id.id),
+                    ('product_id', '=', line.product_id.id),
+                    ('order_id.state', 'in', ['purchase', 'done'])
+                ])
+                sorted_purchase_order_lines = pol.sorted(
+                    key=lambda line: line.order_id.date_approve,
+                    reverse=True
+                )
+                if supplier:
+                    line.price_unit = supplier.price
+                elif sorted_purchase_order_lines:
+                    line.price_unit = sorted_purchase_order_lines[0].price_unit
+
+                # 3. Giá sản phẩm
+                elif line.product_id.standard_price:
+                    line.price_unit = line.product_id.standard_price
+                else:
+                    line.price_unit = 0
                 if not line.product_id or line.invoice_lines or not line.company_id:
                     continue
                 params = line._get_select_sellers_params()
@@ -318,9 +372,15 @@ class PurchaseOrderLine(models.Model):
                 if seller or not line.date_planned:
                     line.date_planned = line._get_date_planned(seller).strftime(DEFAULT_SERVER_DATETIME_FORMAT)
 
+                total_ck = line.ttb_ck_co_dinh + line.ttb_ck_thang + line.ttb_ck_san_pham
+
                 # If not seller, use the standard price. It needs a proper currency conversion.
                 if not seller:
-                    line.discount = 0
+                    if total_ck > 0:
+                        line.discount = total_ck
+                        line.discount_type = 'percent'
+                    else:
+                        line.discount = 0
                     unavailable_seller = line.product_id.seller_ids.filtered(
                         lambda s: s.partner_id == line.order_id.partner_id)
                     if not unavailable_seller and line.price_unit and line.product_uom == line._origin.product_uom:
@@ -328,36 +388,42 @@ class PurchaseOrderLine(models.Model):
                         # the line has already one to avoid to override unit price set manually.
                         continue
                     po_line_uom = line.product_uom or line.product_id.uom_po_id
-                    price_unit = line.env['account.tax']._fix_tax_included_price_company(
-                        line.product_id.uom_id._compute_price(line.product_id.standard_price, po_line_uom),
-                        line.product_id.supplier_taxes_id,
-                        line.taxes_id,
-                        line.company_id,
-                    )
-                    price_unit = line.product_id.cost_currency_id._convert(
-                        price_unit,
-                        line.currency_id,
-                        line.company_id,
-                        line.date_order or fields.Date.context_today(line),
-                        False
-                    )
-                    line.price_unit = float_round(price_unit, precision_digits=max(line.currency_id.decimal_places,
-                                                                                   self.env[
-                                                                                       'decimal.precision'].precision_get(
-                                                                                       'Product Price')))
+                    # price_unit = line.env['account.tax']._fix_tax_included_price_company(
+                    #     line.product_id.uom_id._compute_price(line.product_id.standard_price, po_line_uom),
+                    #     line.product_id.supplier_taxes_id,
+                    #     line.taxes_id,
+                    #     line.company_id,
+                    # )
+                    # price_unit = line.product_id.cost_currency_id._convert(
+                    #     price_unit,
+                    #     line.currency_id,
+                    #     line.company_id,
+                    #     line.date_order or fields.Date.context_today(line),
+                    #     False
+                    # )
+                    # if not line.is_price_unit_imported:
+                    #     line.price_unit = float_round(price_unit, precision_digits=max(line.currency_id.decimal_places,
+                    #                                                                self.env[
+                    #                                                                    'decimal.precision'].precision_get(
+                    #                                                                    'Product Price')))
 
                 elif seller:
-                    price_unit = line.env['account.tax']._fix_tax_included_price_company(seller.price,
-                                                                                         line.product_id.supplier_taxes_id,
-                                                                                         line.taxes_id,
-                                                                                         line.company_id) if seller else 0.0
-                    price_unit = seller.currency_id._convert(price_unit, line.currency_id, line.company_id,
-                                                             line.date_order or fields.Date.context_today(line), False)
-                    price_unit = float_round(price_unit, precision_digits=max(line.currency_id.decimal_places,
-                                                                              self.env['decimal.precision'].precision_get(
-                                                                                  'Product Price')))
-                    line.price_unit = seller.product_uom._compute_price(price_unit, line.product_uom)
-                    line.discount = seller.discount or 0.0
+                    # price_unit = line.env['account.tax']._fix_tax_included_price_company(seller.price,
+                    #                                                                      line.product_id.supplier_taxes_id,
+                    #                                                                      line.taxes_id,
+                    #                                                                      line.company_id) if seller else 0.0
+                    # price_unit = seller.currency_id._convert(price_unit, line.currency_id, line.company_id,
+                    #                                          line.date_order or fields.Date.context_today(line), False)
+                    # price_unit = float_round(price_unit, precision_digits=max(line.currency_id.decimal_places,
+                    #                                                           self.env['decimal.precision'].precision_get(
+                    #                                                               'Product Price')))
+                    # if not line.is_price_unit_imported:
+                    #     line.price_unit = seller.product_uom._compute_price(price_unit, line.product_uom)
+                    if total_ck > 0:
+                        line.discount = total_ck
+                        line.discount_type = 'percent'
+                    else:
+                        line.discount = seller.discount or 0.0
 
                 # record product names to avoid resetting custom descriptions
                 default_names = []
@@ -376,14 +442,16 @@ class PurchaseOrderLine(models.Model):
                     if line.order_id.cbm_total > 0 and line.product_per_case > 0:
                         shipping_cost = (line.cbm / line.order_id.cbm_total / line.product_per_case) * (line.order_id.cost_inland_china + line.order_id.cost_international_shipping)
                         price_unit = line.purchase_price + shipping_cost + othere_cost
-                        line.price_unit = price_unit
+                        if not line.is_price_unit_imported:
+                            line.price_unit = price_unit
                 else:  # Hàng quà tặng
                     price_amount_cn_total = line.order_id.price_amount_cn if line.order_id.price_amount_cn else self._context.get(
                         'amount_cn', 0)
                     if price_amount_cn_total > 0:
                         shipping_cost = (line.price_unit_cn / price_amount_cn_total) * line.order_id.cost_shipping_total
                         price_unit = line.purchase_price + shipping_cost + othere_cost
-                        line.price_unit = price_unit
+                        if not line.is_price_unit_imported:
+                            line.price_unit = price_unit
                     else:
                         raise UserError('Tổng giá trị hàng hóa (tệ) phải lớn hơn 0!')
 
@@ -391,3 +459,4 @@ class PurchaseOrderLine(models.Model):
     def _compute_selling_price(self):
         for rec in self:
             rec.selling_price = math.ceil(rec.price_unit * rec.profit_margin)
+

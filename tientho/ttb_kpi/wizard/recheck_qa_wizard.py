@@ -16,6 +16,9 @@ class RecheckQAWizard(models.TransientModel):
         vals = {
             'qa_retry_count': report.qa_retry_count + 1,
             'qa_retry_time': now,
+            'user_recheck_qa': self.env.user.id,
+            'qa_score': '',
+            'total_score': ''
         }
 
         if report.state == 'waiting':

@@ -31,6 +31,7 @@
                                     <span t-if="record.is_rework.raw_value" class="badge text-bg-danger me-1">Khắc phục</span>
                                     <span t-if="record.is_adhoc.raw_value" class="badge text-bg-primary me-1">Phát sinh</span>
                                     <span t-if="record.is_late.raw_value" class="badge text-bg-danger me-1">Trễ hạn</span>
+                                    <span t-if="record.state.raw_value == 'temp_cancel'" class="badge text-bg-warning me-1">Tạm hủy</span>
                                     <span t-if="record.state.raw_value == 'waiting'" class="badge text-bg-warning">Chờ</span>
                                 </div>
                             </div>
@@ -70,7 +71,7 @@
                 <field name="area_id"/>
                 <field name="planned_date_start"/>
                 <field name="planned_date_end"/>
-                <field name="state" widget="badge" decoration-warning="state == 'waiting'" decoration-info="state == 'ready'" decoration-success="state == 'done'" decoration-muted="state == 'delayed'"/>
+                <field name="state" widget="badge" decoration-warning="state in ('waiting', 'temp_cancel')" decoration-info="state == 'ready'" decoration-success="state == 'done'" decoration-muted="state == 'delayed'"/>
                 <field name="is_late" column_invisible="True"/>
                 <field name="is_rework" column_invisible="True"/>
                 <field name="is_audit_required" column_invisible="True"/>
@@ -86,13 +87,14 @@
                 <header>
                     <button name="action_done" string="Hoàn thành &amp; Up ảnh" type="object" class="oe_highlight" invisible="state != 'ready'"/>
                     <button name="action_open_delay_report_wizard" string="Tạm hoãn / Báo sự cố" type="object" class="btn-warning" invisible="state != 'ready'"/>
-                    <button name="action_open_delay_confirm_wizard" string="Xác nhận tạm hoãn" type="object" class="oe_highlight" invisible="state != 'suspended' or not can_audit"/>
+                    <button name="action_open_delay_confirm_wizard" string="Xác nhận Hoãn/Hủy" type="object" class="oe_highlight" invisible="state not in ('suspended', 'temp_cancel') or not can_audit"/>
                     <button name="action_resume" string="Tiếp tục" type="object" class="btn-success" invisible="state != 'delayed'"/>
-                    <button name="action_cancel_delay" string="Từ chối" type="object" class="btn-danger" invisible="state != 'suspended' or not can_audit"/>
-                    <field name="state" widget="statusbar" statusbar_visible="waiting,ready,suspended,delayed,undone,done"/>
+                    <button name="action_cancel_delay" string="Từ chối" type="object" class="btn-danger" invisible="state not in ('suspended', 'temp_cancel') or not can_audit"/>
+                    <field name="state" widget="statusbar" statusbar_visible="waiting,ready,suspended,temp_cancel,delayed,undone,done"/>
                 </header>
                 <sheet>
                     <widget name="web_ribbon" title="TRỄ HẠN" bg_color="text-bg-danger" invisible="not is_late"/>
+                    <widget name="web_ribbon" title="TẠM HỦY" bg_color="text-bg-warning" invisible="state != 'temp_cancel'"/>
                     <widget name="web_ribbon" title="ĐANG HOÃN" bg_color="text-bg-warning" invisible="state != 'delayed'"/>
                     <div class="oe_title">
                         <h1>
@@ -117,6 +119,7 @@
                         <group string="Thông tin công việc">
                             <group>
                                 <field name="area_id" readonly="1"/>
+                                <field name="area_type" readonly="1"/>
                                 <field name="template_id" readonly="1"/>
                                 <field name="employee_id" readonly="not is_rework or not can_audit or state == 'done'"/>
                                 <field name="notification_sent" string="Thông báo" groups="base.group_system"/>
@@ -209,7 +212,7 @@
                 <separator/>
                 <filter string="Đã phân công (tổng quan)" name="dashboard_assigned" domain="[('state', '!=', 'cancel')]"/>
                 <filter string="Đã hoàn thành (tổng quan)" name="dashboard_done" domain="[('state', '=', 'done')]"/>
-                <filter string="Chưa hoàn thành (tổng quan)" name="dashboard_not_done" domain="[('state', 'in', ['waiting', 'ready', 'suspended', 'delayed']), ('state', '!=', 'cancel')]"/>
+                <filter string="Chưa hoàn thành (tổng quan)" name="dashboard_not_done" domain="[('state', 'in', ['waiting', 'ready', 'suspended', 'temp_cancel', 'delayed']), ('state', '!=', 'cancel')]"/>
                 <filter string="Trễ hạn (tổng quan)" name="dashboard_late" domain="[('is_late', '=', True), ('state', '!=', 'done'), ('state', '!=', 'cancel')]"/>
                 <group expand="0" string="Group By">
                     <filter string="Trạng thái" name="group_state" context="{'group_by': 'state'}"/>

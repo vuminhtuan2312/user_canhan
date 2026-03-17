@@ -5,16 +5,20 @@
         <field name="name">ttb.task.delay.confirm.wizard.form</field>
         <field name="model">ttb.task.delay.confirm.wizard</field>
         <field name="arch" type="xml">
-            <form string="Xác nhận Tạm hoãn">
-                <div class="alert alert-warning" role="alert">
+            <form string="Xác nhận Hoãn/Hủy">
+                <div class="alert alert-warning" role="alert" invisible="is_cancel_reason_task">
                     Vui lòng xem xét lý do sự cố và thiết lập thời gian dự kiến hoạt động trở lại.
+                </div>
+                <div class="alert alert-info" role="alert" invisible="not is_cancel_reason_task">
+                    Công việc báo với lý do để hủy. Xác nhận sẽ chuyển công việc sang Hủy và xóa các đầu công việc cùng tên tại các khung giờ sau.
                 </div>
                 <group>
                     <group string="Thông tin từ Nhân viên">
                         <field name="reason_id"/>
                         <field name="note"/>
+                        <field name="is_cancel_reason_task" invisible="1"/>
                     </group>
-                    <group string="Thiết lập thời gian">
+                    <group string="Thiết lập thời gian" invisible="is_cancel_reason_task">
                         <field name="delay_until"/>
                     </group>
                 </group>

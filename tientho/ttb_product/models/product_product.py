@@ -14,13 +14,47 @@ class ProductProduct(models.Model):
     def name_search(self, name='', args=None, operator='ilike', limit=100):
         if not name:
             return super().name_search(name, args, operator, limit)
-        domain = args or []
-        products = self.search_fetch(osv.expression.AND([domain, ['|', '|', '|', ('barcode', operator, name), ('barcode_vendor', operator, name), ('barcode_k', operator, name), ('default_code', operator, name)]]), ['display_name'], limit=limit)
+        args = args or []
+        is_import = self.env.context.get('import_file')
 
+        if is_import:
+            # Cache chỉ dùng khi caller truyền _product_product_name_search_cache={} (context là frozendict, không ghi được)
+            cache = self.env.context.get('_product_product_name_search_cache')
+            if cache is not None:
+                key = (tuple(args), name)
+                if key in cache:
+                    return cache[key]
+
+            # 1) Exact match (dùng index, 1 query)
+            exact_domain = ['|', '|', '|', ('barcode', '=', name), ('barcode_vendor', '=', name), ('barcode_k', '=', name), ('default_code', '=', name)]
+            products = self.search_fetch(osv.expression.AND([args, exact_domain]), ['display_name'], limit=limit)
+            if products:
+                result = [(p.id, p.display_name) for p in products]
+                if cache is not None:
+                    cache[(tuple(args), name)] = result
+                return result
+
+            # 2) Fallback: 1 query =ilike trên 4 cột (thay vì 4 query riêng)
+            fallback_domain = ['|', '|', '|', ('barcode', '=ilike', name), ('barcode_vendor', '=ilike', name), ('barcode_k', '=ilike', name), ('default_code', '=ilike', name)]
+            products = self.search_fetch(osv.expression.AND([args, fallback_domain]), ['display_name'], limit=limit)
+            if products:
+                result = [(p.id, p.display_name) for p in products]
+                if cache is not None:
+                    cache[(tuple(args), name)] = result
+                return result
+
+            # Import không match: không chạy UI logic (tránh 2 query nặng), return super() luôn
+            result = super().name_search(name, args, operator, limit)
+            if cache is not None:
+                cache[(tuple(args), name)] = result
+            return result
+
+        # 3) Logic cũ cho UI search
+        domain = ['|', '|', '|', ('barcode', operator, name), ('barcode_vendor', operator, name), ('barcode_k', operator, name), ('default_code', operator, name)]
+        products = self.search_fetch(osv.expression.AND([args, domain]), ['display_name'], limit=limit)
         if not products:
             operator_barcodek = 'ilike' if operator == '=' else operator
-            products = self.search_fetch(osv.expression.AND([domain, [('barcode_k', operator_barcodek, name)]]), ['display_name'], limit=limit)
-
+            products = self.search_fetch(osv.expression.AND([args, [('barcode_k', operator_barcodek, name)]]), ['display_name'], limit=limit)
         if not products:
             return super().name_search(name, args, operator, limit)
         return [(product.id, product.display_name) for product in products.sudo()]

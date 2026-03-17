@@ -13,6 +13,7 @@ class AccountMove(models.Model):
 class PosOrder(models.Model):
     _inherit = 'pos.order'
 
+    buyer_name = fields.Char(string='Tên người mua hàng')
     ttb_einvoice_state = fields.Selection(string='Trạng thái HĐĐT', selection=[
         ('new', 'Chưa tạo'), 
         ('created', 'Đã tạo hóa đơn'), 

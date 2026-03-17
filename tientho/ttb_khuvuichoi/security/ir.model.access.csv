@@ -1,5 +1,7 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_ttb_area_type,ttb.area.type,model_ttb_area_type,base.group_user,1,1,1,1
 access_ttb_work_template,ttb.work.template,model_ttb_work_template,base.group_user,1,1,1,1
+access_ttb_work_template_special_line,ttb.work.template.special.line,model_ttb_work_template_special_line,base.group_user,1,1,1,1
 access_ttb_pause_reason,ttb.pause.reason,model_ttb_pause_reason,base.group_user,1,1,1,1
 access_ttb_shift_assignment,ttb.shift.assignment,model_ttb_shift_assignment,base.group_user,1,1,1,1
 access_ttb_shift_assignment_line,ttb.shift.assignment.line,model_ttb_shift_assignment_line,base.group_user,1,1,1,1

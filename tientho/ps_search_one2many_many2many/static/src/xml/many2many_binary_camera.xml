@@ -7,16 +7,94 @@
     -->
     <t t-name="ps_search_one2many_many2many.Many2ManyBinaryCamera" owl="1">
         <div class="o_field_many2many_binary_camera o_field_widget">
+            <!-- Web Camera Modal (PA2 & Watermark) -->
+            <t t-if="state.showCamera">
+                <style>
+                    @keyframes customBlink {
+                        0% { opacity: 1; }
+                        50% { opacity: 0.3; }
+                        100% { opacity: 1; }
+                    }
+                    .cam-btn-shoot {
+                        width: 70px; height: 70px; border: 4px solid #fff; border-radius: 50%;
+                        background: rgba(255,255,255,0.3); transition: all 0.2s;
+                        box-shadow: 0 0 10px rgba(0,0,0,0.5);
+                        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+                        touch-action: none; outline: none;
+                    }
+                    .cam-btn-shoot.recording {
+                        background: #dc3545; border-color: #dc3545;
+                    }
+                    .custom-blink { animation: customBlink 1s infinite; }
+                    .o_web_camera_container {
+                        position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                        z-index: 10000; background: black; display: flex; flex-direction: column;
+                        align-items: center; justify-content: center;
+                    }
+                </style>
+                <div class="o_web_camera_container">
+                    <!-- Video ẩn để lấy Frame gốc (Không dùng d-none vì trình duyệt di động sẽ tắt engine giải mã video => Canvas đen) -->
+                    <video t-ref="videoPreview" autoplay="1" playsinline="1" webkit-playsinline="1" muted="1" style="position: absolute; opacity: 0.01; pointer-events: none; width: 10px; height: 10px; z-index: -1;" />
+                    <!-- Canvas hiển thị khung hình kèm Timestamp -->
+                    <canvas t-ref="canvasPreview" style="max-width: 100%; max-height: 100%; object-fit: contain; width: 100%; height: 100%;"></canvas>
+                    <div style="position: absolute; bottom: 85px; left: 0; right: 0; display: flex; justify-content: space-evenly; align-items: center; z-index: 10001;">
+                        
+                        <button class="btn btn-dark rounded-circle border border-white" t-on-click="closeCamera" style="width: 50px; height: 50px; font-size: 20px; color: white; background: rgba(0,0,0,0.5);">
+                            <i class="fa fa-times"/>
+                        </button>
+
+                        <div style="position: relative; text-align: center;">
+                            <t t-if="state.isRecording">
+                                <div style="position: absolute; top: -50px; width: 100%; color: #ff4444; font-weight: bold; font-size: 16px; text-shadow: 1px 1px 2px black;">
+                                    <i class="fa fa-circle custom-blink me-1"/> <t t-esc="Math.floor(state.recordingTime / 60)"/>:<t t-esc="(state.recordingTime % 60).toString().padStart(2, '0')"/>
+                                </div>
+                            </t>
+                            <t t-else="">
+                                <div style="position: absolute; top: -45px; width: 180px; left: 50%; transform: translateX(-50%); color: white; font-size: 13px; text-shadow: 1px 1px 2px black; font-weight: 500;">
+                                    Nhấn để chụp, Giữ để quay
+                                </div>
+                            </t>
+
+                            <button t-on-pointerdown="onPointerDownBtn" 
+                                    t-on-pointerup="onPointerUpBtn" 
+                                    t-on-pointercancel="onPointerUpBtn" 
+                                    t-on-pointerout="onPointerUpBtn"
+                                    t-attf-class="cam-btn-shoot {{ state.isRecording ? 'recording' : '' }}">
+                            </button>
+                        </div>
+
+                            <button class="btn btn-dark rounded-circle border border-white" t-on-click="switchFaceMode" style="width: 50px; height: 50px; font-size: 20px; color: white;">
+                                <i class="fa fa-refresh"/>
+                            </button>
+                        </div>
+                    </div>
+            </t>
+
             <!-- Vùng hiển thị danh sách các ảnh đã upload -->
             <div t-if="props.record.data[props.name].records.length" class="o_existing_attachment_container">
                 <!-- Hiển thị ảnh theo chiều dọc -->
                 <div class="d-flex flex-column gap-2">
                     <t t-foreach="props.record.data[props.name].records" t-as="attachment" t-key="attachment.resId">
                         <div class="o_attachment_card position-relative mb-2" style="max-width: 220px;">
-                            <img class="img img-fluid rounded border"
-                                 style="max-width: 200px; max-height: 200px; object-fit: contain;"
-                                 t-att-src="'/web/image/' + attachment.resId + '?unique=1'"
-                                 alt="Attachment"/>
+                            <t t-set="file_name" t-value="attachment.data.name ? attachment.data.name.toLowerCase() : ''"/>
+                            <t t-set="is_video" t-value="(attachment.data.mimetype and attachment.data.mimetype.startsWith('video/')) or (file_name.endsWith('.mp4') or file_name.endsWith('.mov') or file_name.endsWith('.webm') or file_name.endsWith('.avi') or file_name.includes('video_capture'))" />
+                            
+                            <!-- Phân biệt ảnh và video -->
+                            <t t-if="is_video">
+                                <video class="w-100 rounded border"
+                                       style="width: 100%; height: auto; max-height: 400px; background: black;"
+                                       controls="1"
+                                       t-att-src="'/web/content/' + attachment.resId + '?download=0'">
+                                </video>
+                            </t>
+                            <t t-else="">
+                                <div t-on-click="() => this.openPreview(attachment.resId)" title="Mở ảnh phóng to">
+                                    <img class="img img-fluid rounded border"
+                                         style="max-width: 200px; max-height: 200px; object-fit: contain; cursor: pointer;"
+                                         t-att-src="'/web/image/' + attachment.resId + '?unique=1'"
+                                         alt="Attachment"/>
+                                </div>
+                            </t>
 
                             <!-- Nút xóa ảnh nhỏ gọn -->
                             <button t-if="!props.readonly"
@@ -36,15 +114,34 @@
                 </div>
             </div>
 
-            <!-- Nút để mở camera/upload, chỉ hiện khi không ở chế độ chỉ đọc -->
-            <div t-if="!props.readonly" class="o_add_attachment_button_container mt-2">
-                <input type="file" t-ref="cameraInput" accept="image/*" capture="environment" t-on-change="onFileInputChange" class="d-none"/>
-                <button class="btn btn-primary" t-on-click="onClickAdd">
+            <!-- Nút chức năng Upload và Camera Custom -->
+            <div t-if="!props.readonly" class="o_add_attachment_button_container mt-2 d-flex gap-2 flex-wrap">
+                <input type="file" t-ref="cameraInputImage" accept="image/*,video/*" t-on-change="onFileInputChange" class="d-none"/>
+                
+                <button class="btn btn-primary" t-on-click="openWebCamera">
                     <i class="fa fa-camera me-1"/>
-                    <span>Chụp hoặc Tải ảnh lên</span>
+                    <span>Ghi Hình (+ Ngày Giờ)</span>
+                </button>
+                
+                <button class="btn btn-secondary" t-on-click="() => this.cameraInputImage.el.click()">
+                    <i class="fa fa-upload me-1"/>
+                    <span>Tải lên</span>
                 </button>
             </div>
         </div>
+
+        <!-- Fullscreen Image Preview -->
+        <t t-if="state.previewImageId">
+            <div class="o_fullscreen_preview" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 10050; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center;">
+                <button class="btn btn-dark rounded-circle border border-white position-absolute" 
+                        style="top: 20px; right: 20px; width: 50px; height: 50px; font-size: 20px; color: white; background: rgba(0,0,0,0.5); z-index: 10051;" 
+                        t-on-click="closePreview">
+                    <i class="fa fa-times"/>
+                </button>
+                <img t-att-src="'/web/image/' + state.previewImageId + '?unique=1'" 
+                     style="max-width: 95vw; max-height: 95vh; object-fit: contain; box-shadow: 0 0 20px rgba(0,0,0,0.5);" />
+            </div>
+        </t>
     </t>
 
 </templates>

@@ -15,10 +15,16 @@ class TtbTaskDelayReportWizard(models.TransientModel):
         """
         self.ensure_one()
         task = self.task_id
-        
-        # 1. Update trạng thái task
+        is_cancel_reason = self.reason_id.is_cancel_reason
+
+        # 1. Update thông tin vào task
+        if is_cancel_reason:
+            new_state = 'temp_cancel'
+        else:
+            new_state = 'suspended'
+
         task.write({
-            'state': 'suspended',
+            'state': new_state,
             'delay_reason_id': self.reason_id.id,
             'delay_note': self.note
         })

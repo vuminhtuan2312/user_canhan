@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="area_type_playground" model="ttb.area.type">
+            <field name="name">Khu vui chơi</field>
+            <field name="code">playground</field>
+        </record>
+        <record id="area_type_retail" model="ttb.area.type">
+            <field name="name">Bán lẻ</field>
+            <field name="code">retail</field>
+        </record>
+        <record id="area_type_warehouse" model="ttb.area.type">
+            <field name="name">Kho</field>
+            <field name="code">warehouse</field>
+        </record>
+        <record id="area_type_other" model="ttb.area.type">
+            <field name="name">Khác</field>
+            <field name="code">other</field>
+        </record>
+    </data>
+</odoo>

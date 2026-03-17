@@ -7,6 +7,13 @@ _logger = logging.getLogger(__name__)
 class StockMoveLine(models.Model):
     _inherit = "stock.move.line"
 
+    @staticmethod
+    def _extract_log_quantity(vals, fallback=0.0):
+        for field_name in ('qty_done', 'quantity', 'product_uom_qty'):
+            if field_name in vals and vals[field_name] is not None:
+                return vals[field_name]
+        return fallback
+
     similar_product_codes = fields.Text(
         string="Mã sản phẩm tương tự",
         help=_("Nhập hoặc quét nhiều mã"),
@@ -45,6 +52,12 @@ class StockMoveLine(models.Model):
         readonly=True,
         store=False,
     )
+    augges_qty_before_scan = fields.Float(
+        related="move_id.augges_qty_before_scan",
+        string="Số tồn Augges trước khi quét",
+        readonly=True,
+        store=False,
+    )
 
     reason_diff = fields.Char(
         string="Lý do lệch",
@@ -64,7 +77,10 @@ class StockMoveLine(models.Model):
         if is_log:
             self.env['scan.barcode.log'].create({
                 'log_type': 'set',
-                'res_id': res.picking_id,
+                'res_id': res.picking_id.id,
+                'model': 'stock.picking',
+                'product_id': res.product_id.id,
+                'quantity': self._extract_log_quantity(vals, fallback=res.qty_done or 0.0),
                 'message': 'vals:' + str(vals) + ', context:' + str(self._context),
             })
 
@@ -77,9 +93,13 @@ class StockMoveLine(models.Model):
         is_log = 'hide_unlink_button' in self._context and 'force_fullfil_quantity' in self._context and 'scan_barcode_log_no_more' not in self._context
         if is_log:
             self = self.with_context(scan_barcode_log_no_more=True)
+            first_line = self[:1]
             self.env['scan.barcode.log'].create({
                 'log_type': 'set',
-                'res_id': self.picking_id[:1].id,
+                'res_id': first_line.picking_id.id,
+                'model': 'stock.picking',
+                'product_id': first_line.product_id.id,
+                'quantity': self._extract_log_quantity(vals),
                 'message': 'vals:' + str(vals) + ', context:' + str(self._context) + ',ids:' + str(self.picking_id.ids),
             })
         return super(StockMoveLine, self).write(vals)
@@ -98,6 +118,7 @@ class StockMoveLine(models.Model):
             'create_uid',
             'reject_qty',
             'ttb_required_qty',
+            'augges_qty_before_scan',
         ]
 
     def unlink(self):

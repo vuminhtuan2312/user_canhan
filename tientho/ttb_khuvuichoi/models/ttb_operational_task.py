@@ -26,6 +26,13 @@ class TtbOperationalTask(models.Model):
     avoid_errors = fields.Text(related='template_id.avoid_errors', string='Lỗi cần tránh', readonly=True)
 
     area_id = fields.Many2one('ttb.area', string='Khu vực')
+    # Loại khu vực: từ Mẫu công việc (cùng tên) hoặc từ Khu vực nếu việc phát sinh; dùng chung selection ttb.area.type
+    area_type = fields.Selection(
+        selection='_get_area_type_selection',
+        string='Loại khu vực',
+        compute='_compute_area_type',
+        store=True,
+    )
     employee_id = fields.Many2one('hr.employee', string='Nhân viên thực hiện')
 
     planned_date_start = fields.Datetime(string='Thời gian bắt đầu')
@@ -38,6 +45,7 @@ class TtbOperationalTask(models.Model):
             ('waiting', 'Chờ thực hiện'),
             ('ready', 'Sẵn sàng'),
             ('suspended', 'Tạm hoãn'),
+            ('temp_cancel', 'Tạm hủy'),
             ('delayed', 'Hoãn'),
             ('undone', 'Chưa hoàn thành'),
             ('done', 'Hoàn thành'),
@@ -53,7 +61,7 @@ class TtbOperationalTask(models.Model):
     def _expand_state_groups(self, states, domain, orderby=None):
         ordered_states = [
             'ready', 'waiting', 'done',
-            'delayed', 'suspended', 'undone', 'cancel'
+            'delayed', 'suspended', 'temp_cancel', 'undone', 'cancel'
         ]
         return [state for state in ordered_states if state in states]
 
@@ -128,6 +136,20 @@ class TtbOperationalTask(models.Model):
     is_branch_manager = fields.Boolean(string='Là quản lý cơ sở', compute='_compute_is_branch_manager')
     is_shift_manager = fields.Boolean(string='Là quản lý ca', compute='_compute_is_shift_manager')
     can_audit = fields.Boolean(string='Được phép đánh giá hậu kiểm', compute='_compute_can_audit')
+
+    def _get_area_type_selection(self):
+        """Dùng chung selection với ttb.area (trường type)."""
+        return self.env['ttb.area']._fields['type'].selection
+
+    @api.depends('template_id', 'template_id.area_type', 'area_id', 'area_id.type')
+    def _compute_area_type(self):
+        for task in self:
+            if task.template_id and task.template_id.area_type:
+                task.area_type = task.template_id.area_type
+            elif task.area_id and task.area_id.type:
+                task.area_type = task.area_id.type
+            else:
+                task.area_type = False
 
     @api.constrains('planned_date_start', 'planned_date_end', 'is_adhoc')
     def _check_planned_date(self):
@@ -264,6 +286,7 @@ class TtbOperationalTask(models.Model):
     @api.model
     def _cron_check_late_tasks(self):
         now = fields.Datetime.now()
+        # Chỉ xét trễ hạn với task Sẵn sàng; trạng thái Tạm hủy không bị ảnh hưởng trễ hạn
         ready_tasks = self.search([('state', '=', 'ready')])
         late_tasks = ready_tasks.filtered(
             lambda t: (t.planned_date_end_by_delay or t.planned_date_end)
@@ -550,8 +573,8 @@ class TtbOperationalTask(models.Model):
 
     def action_cancel_delay(self):
         self.ensure_one()
-        if self.state not in ['suspended', 'delayed']:
-            raise UserError(_("Công việc này không ở trạng thái tạm hoãn."))
+        if self.state not in ['suspended', 'temp_cancel', 'delayed']:
+            raise UserError(_("Công việc này không ở trạng thái tạm hoãn/tạm hủy."))
 
         self.write({
             'state': 'ready',
@@ -705,7 +728,7 @@ class TtbOperationalTask(models.Model):
 
         total_assigned = Task.search_count(domain)
         total_done = Task.search_count(domain + [('state', '=', 'done')])
-        total_not_done = Task.search_count(domain + [('state', 'in', ('waiting', 'ready', 'suspended', 'delayed'))])
+        total_not_done = Task.search_count(domain + [('state', 'in', ('waiting', 'ready', 'suspended', 'temp_cancel', 'delayed'))])
         total_late = Task.search_count(domain + [('is_late', '=', True)])
 
         tasks = Task.search(
@@ -911,7 +934,7 @@ class TtbOperationalTask(models.Model):
 
         total_assigned = Task.search_count(domain)
         total_done = Task.search_count(domain + [('state', '=', 'done')])
-        total_not_done = Task.search_count(domain + [('state', 'in', ('waiting', 'ready', 'suspended', 'delayed'))])
+        total_not_done = Task.search_count(domain + [('state', 'in', ('waiting', 'ready', 'suspended', 'temp_cancel', 'delayed'))])
         total_late = Task.search_count(domain + [('is_late', '=', True)])
 
         def _serialize_task(t, status_key, status_label):

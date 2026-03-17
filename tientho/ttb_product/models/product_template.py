@@ -6,6 +6,7 @@ from odoo.exceptions import UserError
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 import logging
+
 _logger = logging.getLogger(__name__)
 
 
@@ -36,6 +37,25 @@ class ProductTemplate(models.Model):
         string="Thời gian kết thúc",
         compute='_compute_top_supplier',
         store=False
+    )
+    ttb_branch_ids = fields.Many2many('ttb.branch', string='Chi nhánh')
+
+    last_vendor_id = fields.Many2one('res.partner', string='Tên NCC')
+    last_purchase_price = fields.Float(string='Giá nhập gần nhất')
+
+    start_receipt_date = fields.Datetime(string='Thời gian bắt đầu')
+    end_receipt_date = fields.Datetime(string='Thời gian kết thúc')
+
+    in_assortment = fields.Float(string='Trong danh mục', default=0)
+    out_assortment = fields.Float(string='Ngoài danh mục', default=0)
+
+    total_quantity_sold = fields.Float(string='Tổng số lượng đã bán')
+    total_price_subtotal_incl = fields.Float(string='Tổng giá trị Bao gồm thuế')
+
+    ending_stock_qty = fields.Float(string='Số lượng tồn cuối')
+    ending_stock_value = fields.Monetary(
+        string='Giá trị tồn cuối',
+        currency_field="currency_id",
     )
     @api.depends('product_variant_ids')
     def _compute_top_supplier(self):
@@ -153,11 +173,36 @@ class ProductTemplate(models.Model):
         inverse_name='product_tmpl_id',
         copy=True,
     )
-    augges_id = fields.Integer("Auggess ID", index=True, help="ID của sản phẩm trong Augges")  # ID duy nhất từ MSSQL
+    augges_id = fields.Integer("Auggess ID", index=True, help="ID của sản phẩm trong Augges",
+                               copy=False)  # ID duy nhất từ MSSQL
 
     last_image_1920 = fields.Image("Ảnh chụp điện thoại", compute='_compute_last_image_1920', inverse='_set_last_image_1920')
 
     augges_info = fields.Text(string="Thông tin Augges")
+    augges_sync_status = fields.Selection(
+        selection=[
+            ('pending', 'Chưa đồng bộ'),
+            ('done', 'Đã đồng bộ'),
+            ('changed', 'Có thay đổi'),
+            ('error', 'Đồng bộ lỗi'),
+        ],
+        string='Trạng thái đồng bộ Augges',
+        default='pending',
+        copy=False,
+        tracking=True
+    )
+    augges_sync_history = fields.Html(
+        string='Lịch sử đồng bộ',
+        readonly=True,
+        copy=False
+    )
+
+    # Các trường này sẽ trigger chuyển trạng thái sang "Có thay đổi" nếu người dùng update
+    AUGGES_SYNC_TRIGGER_FIELDS = [
+        'name', 'description_sale', 'list_price', 'standard_price', 'active', 'sale_ok', 'purchase_ok',
+        'barcode', 'barcode_vendor', 'default_code', 'barcode_k', 'uom_id', 'categ_id_level_1',
+        'supplier_taxes_id', 'taxes_id'
+    ]
 
     def _compute_last_image_1920(self):
         """Get the image from the template if no image is set on the variant."""
@@ -238,6 +283,9 @@ class ProductTemplate(models.Model):
             rec.mch_description = rec.categ_id_level_5.mch_description or rec.categ_id_level_4.mch_description or rec.categ_id_level_3.mch_description or rec.categ_id_level_2.mch_description or rec.categ_id_level_1.mch_description
 
     def write(self, vals):
+        # Kiểm tra xem có field nào thuộc danh sách TRIGGER bị đổi không (mà không phải chỉ update lại status/lịch sử)
+        sync_trigger = any(field in vals for field in self.AUGGES_SYNC_TRIGGER_FIELDS)
+
         # if vals.get('categ_id_level_2') and not vals.get('default_code'):
         #     categ_id = self.env['product.category'].browse(vals.get('categ_id_level_2'))
         #     for product in self:
@@ -248,9 +296,9 @@ class ProductTemplate(models.Model):
                 key = f'categ_id_level_{level}'
                 if vals.get(key):
                     vals['categ_id'] = vals[key]
-                    return super().write(vals)
+                    break  # Remove premature return
 
-            if len(self) == 1:
+            if len(self) == 1 and 'categ_id' not in vals:
                 for level in range(1, 6):
                     key = f'categ_id_level_{level}'
                     if key in vals:
@@ -259,8 +307,18 @@ class ProductTemplate(models.Model):
                         else:
                             vals['categ_id'] = self.env.ref('product.product_category_all').id
                             vals['categ_id_level_1'] = self.env.ref('product.product_category_all').id
-                        return super().write(vals)
-        return super().write(vals)
+                        break  # Remove premature return
+
+        res = super().write(vals)
+
+        # Nếu có field thay đổi, chuyển status của các bản ghi đang là "Đã đồng bộ" sang "Có thay đổi"
+        if sync_trigger and not vals.get('augges_sync_status'):
+            for record in self:
+                if record.augges_sync_status == 'done':
+                    # Dùng sudo viết trực tiếp để tránh đệ quy và chỉ kích hoạt khi user sửa field
+                    super(ProductTemplate, record).write({'augges_sync_status': 'changed'})
+
+        return res
 
     def action_update_attribute(self):
         return {
@@ -287,6 +345,56 @@ class ProductTemplate(models.Model):
     def action_update_augges(self):
         self._update_augges(raise_exception=True)
         self.action_refresh_augges_info()
+
+    def action_create_augges(self):
+        self._create_augges(raise_exception=True)
+        self.action_refresh_augges_info()
+
+    def action_sync_augges_batch(self):
+        """Action gọi từ list view để đồng bộ thủ công nhiều sản phẩm đang chọn"""
+        # Những SP đã được đồng bộ mà không có thay đổi (done) thì chặn không đẩy lại
+        products_to_sync = self.filtered(lambda p: p.augges_sync_status in ('pending', 'changed', 'error'))
+        if not products_to_sync:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Đồng bộ Augges',
+                    'message': 'Các sản phẩm đã chọn đều ở trạng thái "Đã đồng bộ" và không cần cập nhật lại.',
+                    'type': 'info',
+                    'sticky': False,
+                    'next': {'type': 'ir.actions.act_window_close'},
+                }
+            }
+
+        # Chia ra 2 loại: Update và Create
+        to_create = products_to_sync.filtered(lambda p: not p.augges_id)
+        to_update = products_to_sync.filtered(lambda p: bool(p.augges_id))
+
+        conn = self.env['ttb.tools'].get_mssql_connection_send()
+        cursor = conn.cursor()
+
+        try:
+            for product in to_create:
+                product._create_augges(cursor=cursor, raise_exception=False)
+            for product in to_update:
+                product._update_augges(cursor=cursor, raise_exception=False)
+            conn.commit()
+
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Đồng bộ hệ thống',
+                    'message': f'Đã thực hiện lưu thông tin xuống Augges cho {len(products_to_sync)} sản phẩm.',
+                    'type': 'success',
+                    'sticky': False,
+                    'next': {'type': 'ir.actions.act_window_close'},
+                }
+            }
+        finally:
+            cursor.close()
+            conn.close()
 
     def action_create_augges(self):
         self._create_augges(raise_exception=True)
@@ -442,6 +550,16 @@ class ProductTemplate(models.Model):
         merged.update(base_data or {})
         return merged
 
+    def _log_augges_history(self, action, status, message=""):
+        time_str = datetime.now().strftime('%d/%m/%Y %H:%M:%S')
+        color = "green" if status == 'done' else ("red" if status == 'error' else "black")
+
+        log_line = f"<p>[{time_str}] <b>{action}:</b> <span style='color: {color}'>{message}</span></p>"
+
+        # Nối vào log cũ theo thứ tự mới nhất lên đầu
+        old_history = self.augges_sync_history or ""
+        new_history = log_line + old_history
+        self.sudo().write({'augges_sync_history': new_history, 'augges_sync_status': status})
 
     def _create_augges(self, cursor=False, raise_exception=False):
         product = self
@@ -449,13 +567,19 @@ class ProductTemplate(models.Model):
         if product.augges_id:
             message = 'Sản phẩm id: %s đã có augges_id %s' % (self.id, self.augges_id)
             _logger.info(message)
+            product._log_augges_history('Tạo mới', 'error', message)
             if raise_exception:
                 raise Exception(message)
             return
-        conn = self.env['ttb.tools'].get_mssql_connection_send()
+
+        owns_conn = False
         if not cursor:
+            conn = self.env['ttb.tools'].get_mssql_connection_send()
             cursor = conn.cursor()
-        
+            owns_conn = True
+        else:
+            conn = cursor.connection
+
         try:
             base = self._get_augges_product_data()
             data = self._augment_augges_create_defaults(base)
@@ -463,26 +587,45 @@ class ProductTemplate(models.Model):
 
             # Gán lại vào Odoo
             product.sudo().write({'augges_id': new_id})
-            _logger.info(f"Đã tạo sản phẩm {product.name} bên MSSQL với ID {new_id}")
 
-            self.env.cr.commit()
-            conn.commit()
+            success_msg = f"Tạo thành công ID {new_id} trên Augges."
+            _logger.info(f"{product.name}: {success_msg}")
+
+            product.action_refresh_augges_info()
+            product._log_augges_history('Tạo mới MSSQL', 'done', success_msg)
+
+            if owns_conn:
+                self.env.cr.commit()
+                conn.commit()
         except Exception as e:
-            _logger.error(f"Lỗi khi đồng bộ sản phẩm {product.name}: {e}")
-            conn.rollback()
+            error_msg = f"Lỗi: {e}"
+            _logger.error(f"Lỗi khi tạo sản phẩm {product.name}: {e}")
+            product._log_augges_history('Tạo mới MSSQL', 'error', error_msg)
+            if owns_conn:
+                conn.rollback()
             if raise_exception:
                 raise
+        finally:
+            if owns_conn and conn:
+                cursor.close()
+                conn.close()
 
     def _update_augges(self, cursor=False, raise_exception=False):
         """Helper function to update a single product to Augges."""
         product = self
         if not product.augges_id:
-            _logger.warning(f"Sản phẩm {product.name} (ID: {product.id}) không có augges_id, bỏ qua cập nhật.")
+            error_msg = f"Sản phẩm {product.name} (ID: {product.id}) không có augges_id, không thể cập nhật."
+            _logger.warning(error_msg)
+            product._log_augges_history('Cập nhật MSSQL', 'error', error_msg)
             return
 
-        conn = self.env['ttb.tools'].get_mssql_connection_send()
+        owns_conn = False
         if not cursor:
+            conn = self.env['ttb.tools'].get_mssql_connection_send()
             cursor = conn.cursor()
+            owns_conn = True
+        else:
+            conn = cursor.connection
 
         try:
             data_to_update = self._get_augges_product_data()
@@ -490,14 +633,27 @@ class ProductTemplate(models.Model):
             params = list(data_to_update.values()) + [product.augges_id]
 
             cursor.execute(f"UPDATE DmH SET {set_clauses} WHERE ID = ?", params)
-            _logger.info(f"Đã chuẩn bị lệnh UPDATE cho sản phẩm {product.name} (Augges ID: {product.augges_id})")
-            conn.commit()
+
+            success_msg = f"Đã cập nhật tự động (Augges ID: {product.augges_id})."
+            _logger.info(f"{product.name}: {success_msg}")
+
+            product.action_refresh_augges_info()
+            product._log_augges_history('Cập nhật MSSQL', 'done', success_msg)
+
+            if owns_conn:
+                conn.commit()
         except Exception as e:
+            error_msg = f"Lỗi: {e}"
             _logger.error(f"Lỗi khi cập nhật sản phẩm {product.name} sang Augges: {e}")
-            conn.rollback()
+            product._log_augges_history('Cập nhật MSSQL', 'error', error_msg)
+            if owns_conn:
+                conn.rollback()
             if raise_exception:
                 raise
-
+        finally:
+            if owns_conn and conn:
+                cursor.close()
+                conn.close()
 
     @api.model
     def sync_products_to_mssql_create(self):
@@ -521,30 +677,46 @@ class ProductTemplate(models.Model):
         """
         Đồng bộ các thay đổi từ Odoo sang MSSQL (Augges).
         - Nếu `product_ids` được cung cấp, chỉ đồng bộ các sản phẩm đó.
-        - Nếu không, sẽ tự động tìm và đồng bộ các sản phẩm đã thay đổi kể từ lần cuối.
+        - Nếu không, sẽ tự động tìm và đồng bộ các sản phẩm ở trạng thái (Chưa đồng bộ, Có thay đổi, Lỗi).
         """
         _logger.info("Bắt đầu phiên đồng bộ cập nhật sản phẩm sang Augges (MSSQL).")
 
         if product_ids:
-            products_to_update = self.browse(product_ids)
+            products_to_sync = self.browse(product_ids)
         else:
-            products_to_update = self.search([
-                ('augges_id', '!=', 0)
-            ])
+            products_to_sync = self.search([
+                ('augges_sync_status', 'in', ['pending', 'changed', 'error'])
+            ], limit=500)  # Giới hạn 500 bản ghi mỗi lần cron chạy tránh timeout
 
-        if not products_to_update:
-            _logger.info("Không có sản phẩm nào cần cập nhật.")
+        if not products_to_sync:
+            _logger.info("Không có sản phẩm nào cần đồng bộ.")
             return
 
-        _logger.info(f"Tìm thấy {len(products_to_update)} sản phẩm cần cập nhật.")
+        _logger.info(f"Tìm thấy {len(products_to_sync)} sản phẩm cần đồng bộ (Tạo/Cập nhật).")
 
         conn = self.env['ttb.tools'].get_mssql_connection_send()
         cursor = conn.cursor()
 
-        for product in products_to_update:
-            product._update_augges(cursor=cursor)
+        # Chia ra 2 list (tạo mới và cập nhật)
+        to_create = products_to_sync.filtered(lambda p: not p.augges_id)
+        to_update = products_to_sync.filtered(lambda p: bool(p.augges_id))
 
-        _logger.info("Hoàn tất phiên đồng bộ cập nhật sản phẩm.")
+        try:
+            for product in to_create:
+                product._create_augges(cursor=cursor)
+
+            for product in to_update:
+                product._update_augges(cursor=cursor)
+
+            conn.commit()
+        except Exception as e:
+            _logger.error(f"Lỗi trong batch cron sync: {e}")
+            conn.rollback()
+        finally:
+            cursor.close()
+            conn.close()
+
+        _logger.info("Hoàn tất phiên đồng bộ batch.")
 
     def sync_sgk_parent_child(self):
         """
@@ -640,3 +812,59 @@ class ProductTemplate(models.Model):
                     conn.close()
                 except Exception:
                     pass
+
+    def action_update_product_statistics(self):
+
+        self.env.cr.execute("""
+            UPDATE product_template pt
+            SET last_vendor_id = sub.partner_id,
+                last_purchase_price = sub.price_unit
+            FROM (
+                SELECT DISTINCT ON (pp.product_tmpl_id)
+                    pp.product_tmpl_id,
+                    po.partner_id,
+                    pol.price_unit
+                FROM purchase_order_line pol
+                JOIN product_product pp ON pp.id = pol.product_id
+                JOIN purchase_order po ON po.id = pol.order_id
+                ORDER BY pp.product_tmpl_id, pol.date_planned DESC
+            ) sub
+            WHERE pt.id = sub.product_tmpl_id
+        """)
+
+        self.env.cr.execute("""
+            UPDATE product_template pt
+            SET start_receipt_date = sub.min_date,
+                end_receipt_date = sub.max_date
+            FROM (
+                SELECT
+                    pp.product_tmpl_id,
+                    MIN(po.effective_date) AS min_date,
+                    MAX(po.effective_date) AS max_date
+                FROM purchase_order_line pol
+                JOIN product_product pp ON pp.id = pol.product_id
+                JOIN purchase_order po ON po.id = pol.order_id
+                WHERE po.state IN ('purchase','done')
+                GROUP BY pp.product_tmpl_id
+            ) sub
+            WHERE pt.id = sub.product_tmpl_id
+        """)
+
+        self.env.cr.execute("""
+            UPDATE product_template pt
+            SET total_quantity_sold = sub.qty,
+                total_price_subtotal_incl = sub.total
+            FROM (
+                SELECT
+                    pp.product_tmpl_id,
+                    SUM(pol.qty) AS qty,
+                    SUM(pol.price_subtotal_incl) AS total
+                FROM pos_order_line pol
+                JOIN product_product pp ON pp.id = pol.product_id
+                JOIN pos_order po ON po.id = pol.order_id
+                WHERE po.state = 'done'
+                AND po.name NOT ILIKE '%HDT%'
+                GROUP BY pp.product_tmpl_id
+            ) sub
+            WHERE pt.id = sub.product_tmpl_id
+        """)
